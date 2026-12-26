@@ -27,29 +27,35 @@
     }
     .app-shell { display: flex; flex-direction: column; height: 100%; max-width: 900px; margin: 0 auto; }
     .topbar {
-      display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+      display: flex; align-items: center; gap: 6px; padding: 10px 14px;
       padding-top: max(10px, env(safe-area-inset-top));
       background: var(--card); border-bottom: 1px solid var(--border); flex-shrink: 0;
     }
-    .topbar-title { font-size: 18px; font-weight: 700; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .topbar-title { font-size: 17px; font-weight: 700; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .btn {
-      border: none; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 600;
+      border: none; border-radius: 10px; padding: 8px 11px; font-size: 13px; font-weight: 600;
       cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      white-space: nowrap;
     }
     .btn-primary { background: var(--blue); color: #fff; }
     .btn-tonal { background: #EFF6FF; color: #1D4ED8; }
+    .btn-amber { background: #FEF3C7; color: #B45309; }
+    .btn-purple { background: #F3E8FF; color: #7E22CE; }
     .btn-outline { background: #fff; color: #1E293B; border: 1.5px solid #CBD5E1; }
     .btn-red { background: var(--red); color: #fff; }
     .btn-orange { background: var(--orange); color: #fff; }
     .btn-green { background: var(--green); color: #fff; }
     .btn:active { opacity: 0.82; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px; }
+    .main-graph { flex: 1; overflow: hidden; padding: 0; display: flex; flex-direction: column; }
+    .graph-iframe { width: 100%; height: 100%; border: none; flex: 1; display: block; }
     .bottombar {
       display: flex; background: var(--card); border-top: 1px solid var(--border);
       padding-bottom: max(6px, env(safe-area-inset-bottom)); flex-shrink: 0;
     }
     .nav-item {
-      flex: 1; border: none; background: transparent; padding: 10px 6px 8px; font-size: 12px;
+      flex: 1; border: none; background: transparent; padding: 9px 6px 7px; font-size: 12px;
       font-weight: 600; color: var(--muted); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px;
     }
     .nav-item.active { color: var(--blue); }
@@ -58,12 +64,13 @@
       font-size: 12px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
     }
     .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+    .stats-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
     .stat-box { background: var(--card); border-radius: 12px; padding: 10px 12px; box-shadow: 0 1px 3px rgba(15,23,42,0.05); }
     .stat-label { font-size: 11px; color: var(--muted); }
-    .stat-val { font-size: 21px; font-weight: 700; margin-top: 2px; }
-    .search-row { display: flex; gap: 8px; margin-bottom: 8px; }
+    .stat-val { font-size: 20px; font-weight: 700; margin-top: 2px; }
+    .search-row { display: flex; gap: 6px; margin-bottom: 8px; }
     .search-input {
-      flex: 1; border: 1.5px solid #CBD5E1; border-radius: 12px; padding: 10px 12px;
+      flex: 1; min-width: 0; border: 1.5px solid #CBD5E1; border-radius: 12px; padding: 10px 12px;
       font-size: 14px; background: #fff; outline: none;
     }
     .search-input:focus { border-color: var(--blue); }
@@ -90,7 +97,7 @@
     .section-title { font-size: 14px; font-weight: 700; margin-bottom: 8px; }
     .math-body { font-size: 16px; line-height: 1.75; word-wrap: break-word; }
     .katex-display { margin: 8px 0; overflow-x: auto; overflow-y: hidden; }
-    .progress-bar { height: 3px; background: #E2E8F0; width: 100%; }
+    .progress-bar { height: 3px; background: #E2E8F0; width: 100%; flex-shrink: 0; }
     .progress-fill { height: 100%; background: var(--blue); transition: width 0.2s; }
     .review-bar {
       display: flex; gap: 8px; padding: 10px 12px; background: #fff; border-top: 1px solid var(--border);
@@ -98,6 +105,27 @@
     }
     .review-bar .btn { flex: 1; padding: 11px 6px; font-size: 14px; }
     .hidden { display: none !important; }
+
+    /* 考前 10 秒速刷 */
+    .flash-card {
+      background: #fff; border-radius: 20px; padding: 20px; min-height: 360px;
+      box-shadow: 0 4px 16px rgba(15,23,42,0.08); cursor: pointer;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .flash-prompt {
+      background: #EFF6FF; border-radius: 14px; padding: 16px; margin-top: 16px;
+      font-size: 14px; line-height: 1.7; color: #334155;
+    }
+    .flash-sub-block { padding: 10px 12px; border-radius: 12px; background: #F8FAFC; }
+
+    /* 学情看板：28 天热力图 & 章节进度条 */
+    .heatmap-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 10px; }
+    .heat-cell {
+      height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+      font-size: 10px; color: #64748B;
+    }
+    .ch-prog-track { height: 8px; background: #E2E8F0; border-radius: 4px; overflow: hidden; margin: 6px 0; }
+    .ch-prog-fill { height: 100%; border-radius: 4px; transition: width 0.25s; }
 
     /* 弹窗遮罩 */
     .modal-mask {
@@ -124,21 +152,6 @@
     .pad-stage { position: relative; flex: 1; background: #FFFEFA; touch-action: none; overflow: hidden; }
     .pad-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
-    /* 动态图像实验室 */
-    .graph-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
-    .graph-tab { flex: 1; border: none; border-radius: 10px; padding: 9px 4px; background: #E2E8F0; color: #334155; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .graph-tab.active { background: var(--blue); color: #fff; }
-    .canvas-wrap { position: relative; width: 100%; height: 50vh; min-height: 340px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: #fff; touch-action: none; }
-    .canvas-wrap canvas { width: 100%; height: 100%; display: block; }
-    .zoom-bar { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 6px; }
-    .zoom-btn { width: 34px; height: 34px; border: 1px solid #CBD5E1; border-radius: 8px; background: rgba(255,255,255,0.92); font-size: 17px; font-weight: 700; cursor: pointer; }
-    .hint-badge { position: absolute; bottom: 8px; left: 8px; font-size: 11px; color: var(--muted); background: rgba(255,255,255,0.88); padding: 3px 8px; border-radius: 6px; pointer-events: none; }
-    .graph-info { font-size: 13px; line-height: 1.6; background: #EFF6FF; padding: 8px 10px; border-radius: 8px; margin-top: 8px; }
-    .ctrl { margin-top: 10px; }
-    .ctrl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 13px; font-weight: 600; }
-    .num-input { width: 84px; padding: 4px 8px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 14px; font-weight: 600; text-align: right; }
-    .ctrl input[type=range] { width: 100%; accent-color: var(--blue); }
-
     /* AI 导学 */
     .tutor-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-height: 240px; }
     .tutor-msg { padding: 10px 12px; border-radius: 12px; font-size: 14px; line-height: 1.65; }
@@ -149,7 +162,7 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- 顶部栏 -->
+    <!-- 顶部栏：主页面 -->
     <div class="topbar" id="homeTopbar">
       <div class="topbar-title" id="topbarTitle">高中数学陪学</div>
       <button class="btn btn-outline" id="btnSettings" style="padding:6px 10px;" title="AI导学设置">⚙️</button>
@@ -157,13 +170,22 @@
       <button class="btn btn-primary" id="btnSync">同步PC</button>
     </div>
 
+    <!-- 顶部栏：刷题页 -->
     <div class="topbar hidden" id="studyTopbar">
       <button class="btn btn-outline" id="btnBack" style="padding:6px 10px;">← 返回</button>
       <div class="topbar-title" id="studyTitle" style="font-size:15px;"></div>
+      <button class="btn btn-tonal hidden" id="btnStudyGraph" title="看对应动态图像">📈 看图</button>
       <button class="btn btn-tonal" id="btnOpenPad">✏️ 草稿纸</button>
       <button class="btn btn-primary" id="btnOpenTutor">AI导学</button>
     </div>
     <div class="progress-bar hidden" id="studyProgressBar"><div class="progress-fill" id="studyProgressFill"></div></div>
+
+    <!-- 顶部栏：考前 10 秒速刷 -->
+    <div class="topbar hidden" id="flashTopbar">
+      <button class="btn btn-outline" id="btnFlashBack" style="padding:6px 10px;">← 返回</button>
+      <div class="topbar-title" id="flashTitle" style="font-size:15px;">⚡ 考前 10 秒速刷</div>
+    </div>
+    <div class="progress-bar hidden" id="flashProgressBar"><div class="progress-fill" id="flashProgressFill" style="background:var(--orange)"></div></div>
 
     <!-- 主内容区：首页卡片列表 -->
     <div class="main" id="viewHome">
@@ -175,10 +197,12 @@
         <div class="stat-box"><div class="stat-label">题库总数</div><div class="stat-val" id="statTotal" style="color:var(--purple)">0</div></div>
       </div>
       <div class="search-row">
-        <input class="search-input" id="searchInput" type="search" placeholder="搜知识点/题型（如 互异性、值域）" />
-        <button class="btn btn-primary" id="btnStartSession" style="padding:0 16px;">▶ 开刷</button>
+        <input class="search-input" id="searchInput" type="search" placeholder="搜知识点/题型（如 外接球、圆锥曲线）" />
+        <button class="btn btn-amber" id="btnFlashSprint" title="考前 10 秒速刷">⚡ 速刷</button>
+        <button class="btn btn-primary" id="btnStartSession" style="padding:0 14px;">▶ 开刷</button>
       </div>
       <div class="chip-row" id="modeChips"></div>
+      <div class="chip-row" id="bookChips"></div>
       <div class="chip-row" id="chapterChips"></div>
       <div id="cardList"></div>
     </div>
@@ -205,30 +229,49 @@
         <div class="math-body" id="studyConcept" style="font-size:15px;"></div>
         <div class="math-body" id="studyPitfalls" style="font-size:15px;color:#B91C1C;margin-top:6px;"></div>
       </div>
-      <a class="btn btn-tonal hidden" id="btnBiliJump" target="_blank" rel="noopener" style="width:100%;padding:12px;text-decoration:none;margin-bottom:16px;">▶ 直达 B 站讲解秒数</a>
+      <a class="btn btn-tonal hidden" id="btnBiliJump" target="_blank" rel="noopener" style="width:100%;padding:12px;text-decoration:none;margin-bottom:12px;">▶ 直达 B 站讲解秒数</a>
+
+      <!-- ✨ 一键同款变式题 -->
+      <button class="btn btn-purple" id="btnGenVariant" style="width:100%;padding:12px;margin-bottom:12px;">✨ AI 来一道同款变式题</button>
+      <div class="section hidden" id="secVariant" style="border:1.5px solid #DDD6FE;background:#FAF5FF;">
+        <div class="section-title" style="color:#7E22CE;display:flex;justify-content:space-between;align-items:center;">
+          <span>✨ AI 原创同款变式题</span>
+          <button class="btn btn-outline" style="padding:3px 8px;font-size:12px;" onclick="generateVariant()">🔄 换一道</button>
+        </div>
+        <div class="math-body" id="variantProblem"></div>
+        <button class="btn btn-outline" id="btnVarHint" style="width:100%;margin-top:10px;padding:9px;" onclick="showVariantHint()">💡 看变式题破题提示</button>
+        <div class="math-body hidden" id="variantHint" style="margin-top:8px;padding:10px;background:#FFFBEB;border-radius:10px;font-size:14px;color:#B45309;"></div>
+        <button class="btn btn-primary" id="btnVarSol" style="width:100%;margin-top:8px;padding:9px;" onclick="showVariantSolution()">👁 看变式题完整解析</button>
+        <div class="math-body hidden" id="variantSolution" style="margin-top:8px;padding:10px;background:#ECFDF5;border-radius:10px;font-size:15px;"></div>
+      </div>
     </div>
 
-    <!-- 主内容区：动态图像实验室 -->
-    <div class="main hidden" id="viewGraph">
-      <div class="graph-tabs">
-        <button class="graph-tab active" onclick="graphSetMode(0, this)">动轴定区间</button>
-        <button class="graph-tab" onclick="graphSetMode(1, this)">三角函数</button>
-        <button class="graph-tab" onclick="graphSetMode(2, this)">指对函数</button>
-        <button class="graph-tab" onclick="graphSetMode(3, this)">对勾/双刀</button>
+    <!-- 主内容区：考前 10 秒速刷 -->
+    <div class="main hidden" id="viewFlash">
+      <div id="flashContent"></div>
+    </div>
+
+    <!-- 主内容区：全屏沉浸式动态图像实验室 -->
+    <div class="main-graph hidden" id="viewGraph">
+      <iframe id="graphFrame" class="graph-iframe" src="graph_lab.html" title="互动数学图像实验室"></iframe>
+    </div>
+
+    <!-- 主内容区：学情看板 -->
+    <div class="main hidden" id="viewAnalytics">
+      <div class="stats-3">
+        <div class="stat-box"><div class="stat-label">连续打卡</div><div class="stat-val" id="anStreak" style="color:var(--green)">0 天</div></div>
+        <div class="stat-box"><div class="stat-label">今日打卡</div><div class="stat-val" id="anToday" style="color:var(--blue)">0 次</div></div>
+        <div class="stat-box"><div class="stat-label">总掌握率</div><div class="stat-val" id="anRate" style="color:var(--purple)">0%</div></div>
       </div>
-      <div class="section" style="padding:10px;">
-        <div class="canvas-wrap" id="graphWrap">
-          <canvas id="graphCv"></canvas>
-          <div class="zoom-bar">
-            <button class="zoom-btn" onclick="graphZoom(1.25)">+</button>
-            <button class="zoom-btn" onclick="graphZoom(0.8)">−</button>
-            <button class="zoom-btn" onclick="graphReset()" style="font-size:14px;">↺</button>
-          </div>
-          <div class="hint-badge">单指拖动平移 · 双指捏合缩放</div>
+      <div class="section">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="section-title" style="margin:0;">📅 最近 28 天刷题热力图</span>
+          <span style="font-size:11px;color:#94A3B8;">越深代表当天刷得越多</span>
         </div>
-        <div class="graph-info" id="graphInfo"></div>
+        <div class="heatmap-grid" id="heatmapGrid"></div>
       </div>
-      <div class="section" id="graphControls"></div>
+      <div class="section-title" style="margin:6px 2px 10px;">📊 人教 A 版各章掌握度（点章节直接开刷）</div>
+      <div id="chapterProgressList"></div>
     </div>
 
     <!-- 底部刷题三键 -->
@@ -238,14 +281,21 @@
       <button class="btn btn-green" onclick="submitRating('easy')">直接秒杀</button>
     </div>
 
+    <!-- 底部速刷两键 -->
+    <div class="review-bar hidden" id="flashBar">
+      <button class="btn btn-outline" onclick="flashNext(false)">🔄 差点踩坑，稍后再考</button>
+      <button class="btn btn-green" onclick="flashNext(true)">⚡ 记牢了，下一张</button>
+    </div>
+
     <!-- 底部主导航 -->
     <div class="bottombar" id="mainBottombar">
       <button class="nav-item active" id="navCards" onclick="switchTab('home')"><span>📚</span><span>刷题卡片</span></button>
       <button class="nav-item" id="navGraph" onclick="switchTab('graph')"><span>📈</span><span>动态图像</span></button>
+      <button class="nav-item" id="navAnalytics" onclick="switchTab('analytics')"><span>📊</span><span>学情看板</span></button>
     </div>
   </div>
 
-  <!-- 手写草稿纸弹窗（顶部看题 + 顶栏可横滑 + 加深网格 + Apple Pencil 防误触 + 局部/整线擦） -->
+  <!-- 手写草稿纸弹窗 -->
   <div class="modal-mask hidden" id="padModal">
     <div class="modal-box pad-box">
       <div class="pad-toolbar">
@@ -272,17 +322,17 @@
     </div>
   </div>
 
-  <!-- 设置弹窗（直连 DeepSeek AI 导学，免开电脑外网可用） -->
+  <!-- 设置弹窗 -->
   <div class="modal-mask hidden" id="settingsModal">
     <div class="modal-box" style="max-width:460px;">
       <div class="pad-toolbar">
-        <strong style="font-size:15px;">⚙️ AI 导学直连设置</strong>
+        <strong style="font-size:15px;">⚙️ AI 导学 & 变式题直连设置</strong>
         <div style="flex:1"></div>
         <button class="btn btn-outline" onclick="closeSettings()">关闭</button>
       </div>
       <div style="padding:14px;display:flex;flex-direction:column;gap:10px;">
         <div style="font-size:12px;color:#64748B;line-height:1.5;">
-          填入 DeepSeek API Key 后，iPhone / iPad 即使<strong>不连你的电脑、在纯静态网页下</strong>也能随时直连使用 AI 苏格拉底导学（Key 仅保存在当前设备本地）。留空则默认走 PC 局域网同步服务。
+          填入 DeepSeek API Key 后，iPhone / iPad 即使<strong>不连你的电脑、在纯静态网页下</strong>也能随时直连使用 AI 苏格拉底导学与一键同款变式题（Key 仅保存在当前设备本地）。留空则默认走 PC 局域网同步服务。
         </div>
         <label style="font-size:12px;font-weight:600;">DeepSeek API Key</label>
         <input class="search-input" id="setAiKey" type="password" placeholder="sk-..." />

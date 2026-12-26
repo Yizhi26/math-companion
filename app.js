@@ -1,7 +1,12 @@
-/* 高中数学陪学 PWA (iOS / iPad / 全平台通用) */
+/* 高中数学陪学 PWA v1.2.0 (iOS / iPad / 全平台通用，828 张全高中题库) */
 const STORAGE_CARDS = 'mc_pwa_cards_v1';
 const STORAGE_PENDING = 'mc_pwa_pending_v1';
 const STORAGE_AI_CFG = 'mc_pwa_ai_cfg_v1';
+const STORAGE_DAILY = 'mc_pwa_daily_stats_v1';
+const STORAGE_BUILTIN_VER = 'mc_pwa_builtin_ver_v1';
+const CURRENT_BUILTIN_VERSION = 4;
+
+const BOOK_ORDER = ['全部课本', '必修第一册', '必修第二册', '选择性必修第一册', '选择性必修第二册', '选择性必修第三册'];
 
 function loadAiCfg() {
   try {
@@ -32,22 +37,36 @@ function saveSettings() {
   };
   try { localStorage.setItem(STORAGE_AI_CFG, JSON.stringify(cfg)); } catch (_) {}
   closeSettings();
-  showBanner(cfg.key ? '已开启 AI 导学直连模式（免开电脑、外网随时可用）' : '已切换回 PC 局域网导学模式');
+  showBanner(cfg.key ? '已开启 AI 直连模式（免开电脑、外网随时可用导学与变式题）' : '已切换回 PC 局域网 AI 模式');
 }
 
 let allCards = [];
-let filterMode = 0; // 0今日到期 1薄弱专攻 2全部
+let filterMode = 0; // 0今日到期 1今日已学 2薄弱专攻 3全部
+let selectedBook = '全部课本';
 let selectedChapter = '全部章节';
 let searchQuery = '';
 let session = null; // { queue, index, easy, hard, forgot }
+let flashSession = null; // { queue, index, flipped, nailed, retry, finished }
 let tutorHistory = [];
+let currentTab = 'home';
 
-function todayStr() {
+function todayStr(offsetDays = 0) {
   const d = new Date();
+  if (offsetDays) d.setDate(d.getDate() + offsetDays);
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+function loadDailyStats() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_DAILY) || '{}'); } catch (_) { return {}; }
+}
+function recordDailyStudyTick() {
+  const map = loadDailyStats();
+  const t = todayStr();
+  map[t] = (map[t] || 0) + 1;
+  try { localStorage.setItem(STORAGE_DAILY, JSON.stringify(map)); } catch (_) {}
 }
 
 function showBanner(text) {
@@ -84,27 +103,37 @@ function savePending(arr) {
 }
 
 async function initCards() {
+  let cached = [];
   try {
-    const cached = JSON.parse(localStorage.getItem(STORAGE_CARDS) || '[]');
-    if (Array.isArray(cached) && cached.length > 0) {
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_CARDS) || '[]');
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      cached = parsed;
       allCards = cached;
       renderHome();
     }
   } catch (_) {}
 
-  // 优先尝试连 PC 同步服务，连不上自动加载内置 293 张静态题库
-  const ok = await syncWithPc(true);
-  if (!ok && allCards.length === 0) {
+  const appliedVer = Number(localStorage.getItem(STORAGE_BUILTIN_VER) || '0');
+  if (allCards.length === 0 || appliedVer < CURRENT_BUILTIN_VERSION) {
     try {
       const r = await fetch('builtin_cards.json');
       if (r.ok) {
-        allCards = await r.json();
+        const builtin = await r.json();
+        const cachedById = new Map(cached.map(c => [c.id, c]));
+        const builtinIds = new Set(builtin.map(c => c.id));
+        const merged = builtin.map(b => cachedById.get(b.id) || b);
+        cached.forEach(c => { if (!builtinIds.has(c.id)) merged.push(c); });
+        allCards = merged;
         saveLocalCards();
-        showBanner(`已加载内置离线题库（共 ${allCards.length} 张卡片）`);
+        try { localStorage.setItem(STORAGE_BUILTIN_VER, String(CURRENT_BUILTIN_VERSION)); } catch (_) {}
+        showBanner(`已加载全高中离线题库（共 ${allCards.length} 张卡片，已保留原复习进度）`);
         renderHome();
       }
     } catch (_) {}
   }
+
+  // 静默尝试连 PC 同步服务
+  await syncWithPc(true);
 }
 
 async function syncWithPc(silent = false) {
@@ -124,9 +153,12 @@ async function syncWithPc(silent = false) {
     const resp = await fetch('/api/cards');
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const data = await resp.json();
-    allCards = data.cards || [];
-    saveLocalCards();
-    renderHome();
+    if (Array.isArray(data.cards) && data.cards.length > 0) {
+      allCards = data.cards;
+      saveLocalCards();
+      renderHome();
+      if (currentTab === 'analytics') renderAnalytics();
+    }
     if (!silent) showBanner(`同步成功：已从 Obsidian 获取 ${allCards.length} 张最新卡片`);
     return true;
   } catch (err) {
@@ -146,12 +178,13 @@ function getFilteredCards() {
   const base = filterMode === 0 ? due : (filterMode === 1 ? studied : (filterMode === 2 ? weak : allCards));
   const q = searchQuery.trim().toLowerCase();
   return base.filter(c => {
+    const okBook = selectedBook === '全部课本' || c.book === selectedBook;
     const okCh = selectedChapter === '全部章节' || c.chapter === selectedChapter;
     const okQ = !q ||
       (c.title || '').toLowerCase().includes(q) ||
       (c.problem || '').toLowerCase().includes(q) ||
       (c.tags || []).some(t => String(t).toLowerCase().includes(q));
-    return okCh && okQ;
+    return okBook && okCh && okQ;
   });
 }
 
@@ -181,7 +214,16 @@ function renderHome() {
     `<button class="chip ${filterMode === m ? 'active' : ''}" onclick="setFilterMode(${m})">${lbl}</button>`
   ).join('');
 
-  const chapters = ['全部章节', ...Array.from(new Set(allCards.map(c => c.chapter).filter(Boolean))).sort()];
+  const availableBooks = new Set(allCards.map(c => c.book).filter(Boolean));
+  const books = BOOK_ORDER.filter(b => b === '全部课本' || availableBooks.has(b));
+  const bookEl = document.getElementById('bookChips');
+  bookEl.innerHTML = books.map(b =>
+    `<button class="chip ${selectedBook === b ? 'active' : ''}" onclick="setBook('${b.replace(/'/g, "\\'")}')">${b}</button>`
+  ).join('');
+
+  const chSource = selectedBook === '全部课本' ? allCards : allCards.filter(c => c.book === selectedBook);
+  const chapters = ['全部章节', ...Array.from(new Set(chSource.map(c => c.chapter).filter(Boolean))).sort()];
+  if (!chapters.includes(selectedChapter)) selectedChapter = '全部章节';
   const chEl = document.getElementById('chapterChips');
   chEl.innerHTML = chapters.map(ch =>
     `<button class="chip ${selectedChapter === ch ? 'active' : ''}" onclick="setChapter('${ch.replace(/'/g, "\\'")}')">${ch === '全部章节' ? ch : shortChapter(ch)}</button>`
@@ -200,7 +242,9 @@ function renderHome() {
     1: ['曾卡壳', '#F97316'],
     0: ['新卡片', '#8B5CF6']
   };
-  listEl.innerHTML = list.map((c, idx) => {
+  const renderLimit = 120;
+  const visible = list.slice(0, renderLimit);
+  listEl.innerHTML = visible.map((c, idx) => {
     const [bText, bColor] = badgeMap[c.mastery] || badgeMap[0];
     return `<div class="card-item" onclick="openFromIndex(${idx})">
       <div class="card-head">
@@ -210,11 +254,23 @@ function renderHome() {
       <div class="card-meta">${c.book || ''} · ${(c.chapter || '').replace(/^[^_]+_/, '')}</div>
       <div class="card-sub">下次复习：${c.next_review || today} | ${c.type || '题型卡片'}</div>
     </div>`;
-  }).join('');
+  }).join('') + (list.length > renderLimit ? `<div style="text-align:center;color:#94A3B8;font-size:12px;padding:12px;">已显示前 ${renderLimit} 张（共 ${list.length} 张），可按课本/章节筛选或直接点「▶ 开刷」</div>` : '');
 }
 
 function setFilterMode(m) { filterMode = m; renderHome(); }
+function setBook(b) { selectedBook = b; selectedChapter = '全部章节'; renderHome(); }
 function setChapter(ch) { selectedChapter = ch; renderHome(); }
+
+function detectGraphModeForCard(card) {
+  const combined = `${card.title || ''} ${card.chapter || ''} ${(card.tags || []).join(' ')}`;
+  if (/导数|切线|极值/.test(combined)) return 6;
+  if (/圆锥曲线|椭圆|双曲线|离心率/.test(combined)) return 5;
+  if (/对勾|双刀|分式函数/.test(combined)) return 4;
+  if (/指数|对数/.test(combined)) return 3;
+  if (/三角|sin|cos|诱导/.test(combined)) return 2;
+  if (/二次函数|动轴|不等式|恒成立|函数/.test(combined)) return 1;
+  return null;
+}
 
 function openFromIndex(idx) {
   const list = getFilteredCards();
@@ -227,6 +283,8 @@ function enterStudyView() {
   document.getElementById('mainBottombar').classList.add('hidden');
   document.getElementById('viewHome').classList.add('hidden');
   document.getElementById('viewGraph').classList.add('hidden');
+  document.getElementById('viewAnalytics').classList.add('hidden');
+  document.getElementById('viewFlash').classList.add('hidden');
 
   document.getElementById('studyTopbar').classList.remove('hidden');
   document.getElementById('studyProgressBar').classList.remove('hidden');
@@ -244,7 +302,7 @@ function exitStudyView() {
 
   document.getElementById('homeTopbar').classList.remove('hidden');
   document.getElementById('mainBottombar').classList.remove('hidden');
-  document.getElementById('viewHome').classList.remove('hidden');
+  switchTab('home');
   renderHome();
 }
 
@@ -252,6 +310,18 @@ function renderStudyCard() {
   const card = session.queue[session.index];
   document.getElementById('studyTitle').textContent = `${card.title} (${session.index + 1}/${session.queue.length})`;
   document.getElementById('studyProgressFill').style.width = `${((session.index + 1) / session.queue.length) * 100}%`;
+
+  const gMode = detectGraphModeForCard(card);
+  const gBtn = document.getElementById('btnStudyGraph');
+  if (gMode !== null) {
+    gBtn.classList.remove('hidden');
+    gBtn.onclick = () => {
+      exitStudyView();
+      switchTab('graph', gMode);
+    };
+  } else {
+    gBtn.classList.add('hidden');
+  }
 
   renderMath(document.getElementById('studyProblem'), card.problem || '（本卡片暂无题干）');
   renderMath(document.getElementById('studyHint'), card.hint || '（暂无提示）');
@@ -266,6 +336,12 @@ function renderStudyCard() {
   document.getElementById('secSolution').classList.add('hidden');
   document.getElementById('secPitfalls').classList.add('hidden');
 
+  // 重置变式题区域
+  document.getElementById('secVariant').classList.add('hidden');
+  const varBtn = document.getElementById('btnGenVariant');
+  varBtn.disabled = false;
+  varBtn.textContent = '✨ AI 来一道同款变式题';
+
   const jumpBtn = document.getElementById('btnBiliJump');
   jumpBtn.classList.add('hidden');
   if (card.video_jump_url) {
@@ -273,6 +349,84 @@ function renderStudyCard() {
     jumpBtn.textContent = `▶ 直达 B 站：${card.video_label || '跳转到老师讲解秒数'}`;
   }
   document.getElementById('viewStudy').scrollTop = 0;
+}
+
+// ==================== ✨ 一键同款变式题 ====================
+function safeParseLlmJson(raw) {
+  try { return JSON.parse(raw); } catch (_) {
+    const fixed = raw.replace(/\\(\\|["/bfnrt]|u[0-9a-fA-F]{4})|\\/g, (m, g1) => g1 ? m : '\\\\');
+    return JSON.parse(fixed);
+  }
+}
+
+async function generateVariant() {
+  const card = session && session.queue[session.index];
+  if (!card) return;
+  const btn = document.getElementById('btnGenVariant');
+  const sec = document.getElementById('secVariant');
+  btn.disabled = true;
+  btn.textContent = '✨ 正在命题中...';
+
+  const cfg = loadAiCfg();
+  try {
+    let variant = null;
+    if (cfg.key) {
+      const endpoint = cfg.url.endsWith('/v1') ? `${cfg.url}/chat/completions` : `${cfg.url}/v1/chat/completions`;
+      const prompt =
+        '你是人教A版高中数学命题专家。请根据下面的母题与考点，原创一道考点相同、难度相当、但数字/参数/问法焕然一新的变式题，用于检验学生是否真正掌握。\n' +
+        '请严格输出合法 JSON 对象，包含 3 个字符串字段：problem（题干）、hint（第一步破题提示，绝不剧透最终答案）、solution（清晰步骤化完整解析）。\n' +
+        '所有数学公式使用标准 LaTeX（行内 $...$），JSON 字符串内反斜杠必须双写。\n\n' +
+        `标题：${card.title}\n核心思路：${card.core_concept || ''}\n原题干：${card.problem || ''}`;
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${cfg.key}` },
+        body: JSON.stringify({
+          model: cfg.model,
+          temperature: 0.7,
+          response_format: { type: 'json_object' },
+          messages: [{ role: 'user', content: prompt }]
+        })
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      const content = data?.choices?.[0]?.message?.content || '{}';
+      variant = safeParseLlmJson(content);
+    } else {
+      const resp = await fetch('/api/ai/variant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ card_id: card.id })
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      variant = await resp.json();
+    }
+
+    renderMath(document.getElementById('variantProblem'), variant.problem || '（生成失败，请重试）');
+    renderMath(document.getElementById('variantHint'), variant.hint || '（暂无提示）');
+    renderMath(document.getElementById('variantSolution'), variant.solution || '（暂无解析）');
+    document.getElementById('btnVarHint').classList.remove('hidden');
+    document.getElementById('variantHint').classList.add('hidden');
+    document.getElementById('btnVarSol').classList.remove('hidden');
+    document.getElementById('variantSolution').classList.add('hidden');
+    sec.classList.remove('hidden');
+    sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (err) {
+    const tip = cfg.key
+      ? '请检查网络或 DeepSeek API Key 是否有效'
+      : '可在首页右上角 ⚙️ 填入 DeepSeek Key 开启免电脑直连模式';
+    alert(`变式题生成失败：${err.message}\n（${tip}）`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '✨ AI 来一道同款变式题';
+  }
+}
+function showVariantHint() {
+  document.getElementById('btnVarHint').classList.add('hidden');
+  document.getElementById('variantHint').classList.remove('hidden');
+}
+function showVariantSolution() {
+  document.getElementById('btnVarSol').classList.add('hidden');
+  document.getElementById('variantSolution').classList.remove('hidden');
 }
 
 function applyLocalSm2(card, rating) {
@@ -289,9 +443,7 @@ function applyLocalSm2(card, rating) {
     mastery = 3; count += 1; ef = Math.min(3.0, ef + 0.1);
     days = count === 1 ? 3 : (count === 2 ? 7 : Math.min(60, Math.round(7 * Math.pow(ef, count - 2))));
   }
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  const next = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const next = todayStr(days);
   return { ...card, mastery, review_count: count, ease_factor: Number(ef.toFixed(2)), next_review: next, last_reviewed: todayStr() };
 }
 
@@ -300,6 +452,7 @@ async function submitRating(rating) {
   const updated = applyLocalSm2(card, rating);
   allCards = allCards.map(c => c.id === card.id ? updated : c);
   saveLocalCards();
+  recordDailyStudyTick();
 
   if (rating === 'easy') session.easy++;
   else if (rating === 'hard') session.hard++;
@@ -325,15 +478,204 @@ async function submitRating(rating) {
   }
 }
 
-function switchTab(tab) {
-  const isHome = tab === 'home';
-  document.getElementById('viewHome').classList.toggle('hidden', !isHome);
-  document.getElementById('viewGraph').classList.toggle('hidden', isHome);
-  document.getElementById('navCards').classList.toggle('active', isHome);
-  document.getElementById('navGraph').classList.toggle('active', !isHome);
-  document.getElementById('topbarTitle').textContent = isHome ? '高中数学陪学' : '互动数学图像';
-  if (!isHome) {
-    setTimeout(() => { graphRenderControls(); graphDraw(); }, 30);
+// ==================== ⚡ 考前 10 秒速刷 ====================
+function startFlashSprint() {
+  const pool = getFilteredCards().filter(c => c.trigger_reflex || c.pitfalls || c.core_concept);
+  if (!pool.length) {
+    showBanner('当前筛选下暂无可速刷的知识点卡片');
+    return;
+  }
+  const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, 15);
+  flashSession = { queue: shuffled, index: 0, flipped: false, nailed: 0, retry: 0, finished: false };
+
+  document.getElementById('homeTopbar').classList.add('hidden');
+  document.getElementById('mainBottombar').classList.add('hidden');
+  document.getElementById('viewHome').classList.add('hidden');
+  document.getElementById('viewGraph').classList.add('hidden');
+  document.getElementById('viewAnalytics').classList.add('hidden');
+
+  document.getElementById('flashTopbar').classList.remove('hidden');
+  document.getElementById('flashProgressBar').classList.remove('hidden');
+  document.getElementById('viewFlash').classList.remove('hidden');
+  document.getElementById('flashBar').classList.remove('hidden');
+  renderFlashCard();
+}
+
+function exitFlashSprint() {
+  flashSession = null;
+  document.getElementById('flashTopbar').classList.add('hidden');
+  document.getElementById('flashProgressBar').classList.add('hidden');
+  document.getElementById('viewFlash').classList.add('hidden');
+  document.getElementById('flashBar').classList.add('hidden');
+
+  document.getElementById('homeTopbar').classList.remove('hidden');
+  document.getElementById('mainBottombar').classList.remove('hidden');
+  switchTab('home');
+  renderHome();
+}
+
+function toggleFlashFlip() {
+  if (!flashSession || flashSession.finished) return;
+  flashSession.flipped = !flashSession.flipped;
+  renderFlashCard();
+}
+
+function flashNext(nailed) {
+  if (!flashSession || flashSession.finished) return;
+  const card = flashSession.queue[flashSession.index];
+  if (nailed) {
+    flashSession.nailed++;
+    recordDailyStudyTick();
+  } else {
+    flashSession.retry++;
+    flashSession.queue.push(card);
+  }
+  flashSession.flipped = false;
+  if (flashSession.index + 1 < flashSession.queue.length) {
+    flashSession.index++;
+  } else {
+    flashSession.finished = true;
+  }
+  renderFlashCard();
+}
+
+function renderFlashCard() {
+  const fs = flashSession;
+  const box = document.getElementById('flashContent');
+  document.getElementById('flashProgressFill').style.width = `${((fs.index + (fs.finished ? 1 : 0)) / Math.max(1, fs.queue.length)) * 100}%`;
+
+  if (fs.finished) {
+    document.getElementById('flashBar').classList.add('hidden');
+    document.getElementById('flashTitle').textContent = '⚡ 10 秒速刷通关！';
+    box.innerHTML = `<div class="section" style="text-align:center;padding:32px 20px;">
+      <div style="font-size:44px;margin-bottom:8px;">✅</div>
+      <div style="font-size:19px;font-weight:700;">本轮 10 秒速刷通关！</div>
+      <div style="font-size:14px;color:#475569;margin:10px 0 18px;">秒记牢：<b>${fs.nailed}</b> 张 ｜ 回炉巩固：<b>${fs.retry}</b> 张</div>
+      <button class="btn btn-primary" style="width:100%;padding:12px;" onclick="exitFlashSprint()">返回题库</button>
+    </div>`;
+    return;
+  }
+
+  const card = fs.queue[fs.index];
+  document.getElementById('flashTitle').textContent = `⚡ 10 秒速刷 (${fs.index + 1}/${fs.queue.length})`;
+  const chName = (card.chapter || '').replace(/^[^_]+_/, '');
+
+  if (!fs.flipped) {
+    box.innerHTML = `<div class="flash-card" onclick="toggleFlashFlip()">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="badge" style="background:#FEF3C7;color:#B45309;">${chName}</span>
+        <span style="font-size:12px;color:#94A3B8;">点击卡片翻面</span>
+      </div>
+      <div style="font-size:21px;font-weight:700;margin-top:4px;">${card.title}</div>
+      <div class="flash-prompt">
+        <div style="font-weight:700;color:#1D4ED8;margin-bottom:4px;">考考自己（先在脑子里默念 3 秒）：</div>
+        <div>1. 看到这类题，我的第一破题条件反射是什么？</div>
+        <div>2. 这类题最容易丢分的隐藏坑位有哪些？</div>
+      </div>
+      <div style="margin-top:auto;text-align:center;color:#3B82F6;font-size:13px;font-weight:600;padding-top:16px;">👆 点击任意位置翻开核心口诀与避坑</div>
+    </div>`;
+  } else {
+    box.innerHTML = `<div class="flash-card" onclick="toggleFlashFlip()">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="badge" style="background:#FEF3C7;color:#B45309;">${chName}</span>
+        <span style="font-size:12px;color:#10B981;font-weight:600;">已翻面</span>
+      </div>
+      <div style="font-size:20px;font-weight:700;">${card.title}</div>
+      ${card.trigger_reflex ? `<div class="flash-sub-block"><div style="font-size:13px;font-weight:700;color:#D97706;margin-bottom:4px;">💡 破题条件反射</div><div class="math-body" id="flReflex" style="font-size:15px;"></div></div>` : ''}
+      ${card.pitfalls ? `<div class="flash-sub-block" style="background:#FEF2F2;"><div style="font-size:13px;font-weight:700;color:#DC2626;margin-bottom:4px;">⚠️ 易错禁区（防丢分！）</div><div class="math-body" id="flPitfalls" style="font-size:15px;color:#B91C1C;"></div></div>` : ''}
+      ${card.core_concept ? `<div class="flash-sub-block" style="background:#EFF6FF;"><div style="font-size:13px;font-weight:700;color:#2563EB;margin-bottom:4px;">🎯 核心思路</div><div class="math-body" id="flConcept" style="font-size:15px;"></div></div>` : ''}
+    </div>`;
+    if (card.trigger_reflex) renderMath(document.getElementById('flReflex'), card.trigger_reflex);
+    if (card.pitfalls) renderMath(document.getElementById('flPitfalls'), card.pitfalls);
+    if (card.core_concept) renderMath(document.getElementById('flConcept'), card.core_concept);
+  }
+}
+
+// ==================== 📊 学情看板 ====================
+function renderAnalytics() {
+  const daily = loadDailyStats();
+  const today = todayStr();
+  const studiedToday = Math.max(daily[today] || 0, allCards.filter(c => c.last_reviewed === today).length);
+  const masteredTotal = allCards.filter(c => (c.mastery || 0) >= 3).length;
+
+  let streak = 0;
+  for (let i = 0; i < 365; i++) {
+    const d = todayStr(-i);
+    const cnt = daily[d] || 0;
+    if (cnt > 0 || (i === 0 && studiedToday > 0)) streak++;
+    else if (i > 0) break;
+  }
+
+  document.getElementById('anStreak').textContent = `${streak} 天`;
+  document.getElementById('anToday').textContent = `${studiedToday} 次`;
+  document.getElementById('anRate').textContent = allCards.length ? `${Math.round((masteredTotal * 100) / allCards.length)}%` : '0%';
+
+  // 28 天热力图
+  const grid = document.getElementById('heatmapGrid');
+  const cells = [];
+  for (let i = 27; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const key = todayStr(-i);
+    const cnt = i === 0 ? studiedToday : (daily[key] || 0);
+    const bg = cnt >= 15 ? '#15803D' : cnt >= 8 ? '#22C55E' : cnt >= 3 ? '#86EFAC' : cnt >= 1 ? '#DCFCE7' : '#F1F5F9';
+    const fg = cnt >= 8 ? '#FFFFFF' : '#64748B';
+    const fw = i === 0 ? '700' : '400';
+    cells.push(`<div class="heat-cell" title="${key}: ${cnt}次" style="background:${bg};color:${fg};font-weight:${fw};">${d.getDate()}</div>`);
+  }
+  grid.innerHTML = cells.join('');
+
+  // 各章掌握度
+  const map = new Map();
+  allCards.forEach(c => {
+    const ch = c.chapter || '未分类';
+    if (!map.has(ch)) map.set(ch, []);
+    map.get(ch).push(c);
+  });
+  const chList = Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0], 'zh'));
+  document.getElementById('chapterProgressList').innerHTML = chList.map(([ch, list]) => {
+    const mastered = list.filter(c => (c.mastery || 0) >= 3).length;
+    const touched = list.filter(c => (c.mastery || 0) >= 1).length;
+    const pct = list.length ? Math.round((mastered * 100) / list.length) : 0;
+    const barColor = pct >= 80 ? '#10B981' : '#3B82F6';
+    return `<div class="card-item" onclick="jumpToChapter('${ch.replace(/'/g, "\\'")}')">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div class="card-title" style="font-size:14px;">${ch.replace(/^[^_]+_/, '')}</div>
+        <span style="font-size:12px;font-weight:600;color:#2563EB;flex-shrink:0;">已秒杀 ${mastered} / ${list.length}</span>
+      </div>
+      <div class="ch-prog-track"><div class="ch-prog-fill" style="width:${pct}%;background:${barColor};"></div></div>
+      <div class="card-sub">已学过 ${touched} 张 · 点击专注攻克本章</div>
+    </div>`;
+  }).join('');
+}
+
+function jumpToChapter(ch) {
+  selectedBook = '全部课本';
+  selectedChapter = ch;
+  filterMode = 3;
+  switchTab('home');
+  renderHome();
+}
+
+function switchTab(tab, graphModeIndex = null) {
+  currentTab = tab;
+  document.getElementById('viewHome').classList.toggle('hidden', tab !== 'home');
+  document.getElementById('viewGraph').classList.toggle('hidden', tab !== 'graph');
+  document.getElementById('viewAnalytics').classList.toggle('hidden', tab !== 'analytics');
+
+  document.getElementById('navCards').classList.toggle('active', tab === 'home');
+  document.getElementById('navGraph').classList.toggle('active', tab === 'graph');
+  document.getElementById('navAnalytics').classList.toggle('active', tab === 'analytics');
+
+  const titles = { home: '高中数学陪学', graph: '互动数学图像', analytics: '学情看板' };
+  document.getElementById('topbarTitle').textContent = titles[tab] || '高中数学陪学';
+
+  if (tab === 'analytics') renderAnalytics();
+  if (tab === 'graph' && graphModeIndex !== null) {
+    const frame = document.getElementById('graphFrame');
+    if (frame && frame.contentWindow) {
+      frame.contentWindow.postMessage({ selectMode: graphModeIndex }, '*');
+    }
   }
 }
 
@@ -380,10 +722,7 @@ async function callTutorApi() {
       }
       const resp = await fetch(endpoint, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${cfg.key}`
-        },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${cfg.key}` },
         body: JSON.stringify({ model: cfg.model, temperature: 0.4, messages: msgs })
       });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
@@ -420,7 +759,7 @@ async function sendTutor() {
 }
 
 // ==================== 草稿纸（Apple Pencil / 星闪笔防手掌误触 + 局部擦/整线擦） ====================
-let padTool = 'pen'; // pen | pixel | stroke | pan
+let padTool = 'pen';
 let padColor = '#1E293B';
 let padPenSize = 3.5;
 let padEraserSize = 24;
@@ -671,182 +1010,15 @@ function ptNearStroke(p, s, r) {
   cv.addEventListener('pointercancel', finishPointer);
 })();
 
-// ==================== 4 大双指捏合缩放动态数学图像 ====================
-let gMode = 0;
-const gState = { a: 1.0, m: 0.0, n: 2.0, A: 1.5, w: 1.0, phi: 0.0, base: 2.0, pa: 1.0, pb: 4.0 };
-const gView = { offsetX: 0, offsetY: 0, scale: 48 };
-
-function graphReset() { gView.offsetX = 0; gView.offsetY = 0; gView.scale = 48; graphDraw(); }
-function graphZoom(f) { gView.scale = Math.max(10, Math.min(260, gView.scale * f)); graphDraw(); }
-function graphSetMode(m, btn) {
-  gMode = m;
-  document.querySelectorAll('.graph-tab').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
-  graphReset();
-  graphRenderControls();
-  graphDraw();
-}
-
-function gSlider(id, label, min, max, step, val) {
-  return `<div class="ctrl"><div class="ctrl-head"><span>${label}</span>
-    <input class="num-input" id="gnum_${id}" type="number" step="${step}" value="${val}" oninput="gOnNum('${id}', this.value)" /></div>
-    <input id="grng_${id}" type="range" min="${min}" max="${max}" step="${step}" value="${Math.max(min, Math.min(max, val))}" oninput="gOnSlide('${id}', this.value)" /></div>`;
-}
-function gOnSlide(k, v) {
-  const n = parseFloat(v); if (isNaN(n)) return;
-  gState[k] = n; const e = document.getElementById('gnum_' + k); if (e) e.value = n; graphDraw();
-}
-function gOnNum(k, v) {
-  const n = parseFloat(v); if (isNaN(n)) return;
-  gState[k] = n;
-  const r = document.getElementById('grng_' + k);
-  if (r) r.value = Math.max(parseFloat(r.min), Math.min(parseFloat(r.max), n));
-  graphDraw();
-}
-
-function graphRenderControls() {
-  const el = document.getElementById('graphControls');
-  if (gMode === 0) {
-    el.innerHTML = gSlider('a', '对称轴 a（支持直接输入任意数）', -10, 10, 0.1, gState.a) +
-      gSlider('m', '区间左端点 m', -10, 10, 0.2, gState.m) + gSlider('n', '区间右端点 n', -10, 10, 0.2, gState.n);
-  } else if (gMode === 1) {
-    el.innerHTML = gSlider('A', '振幅 A', -6, 6, 0.1, gState.A) +
-      gSlider('w', '角频率 ω', 0.2, 6, 0.1, gState.w) + gSlider('phi', '初相 φ', -6.28, 6.28, 0.1, gState.phi);
-  } else if (gMode === 2) {
-    el.innerHTML = gSlider('base', '底数 a（a>0 且 a≠1）', 0.1, 10, 0.05, gState.base);
-  } else {
-    el.innerHTML = gSlider('pa', '一次项系数 a（a≠0）', -5, 5, 0.1, gState.pa) +
-      gSlider('pb', '反比例系数 b（b>0对勾，b<0双刀）', -16, 16, 0.2, gState.pb);
-  }
-}
-
-(function bindGraphGestures() {
-  const wrap = document.getElementById('graphWrap');
-  let drag = false, lx = 0, ly = 0, pinch = false, ldist = 0, lmx = 0, lmy = 0;
-  const dist = (a, b) => Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
-  const mid = (a, b) => {
-    const r = wrap.getBoundingClientRect();
-    return { x: (a.clientX + b.clientX) * 0.5 - r.left, y: (a.clientY + b.clientY) * 0.5 - r.top };
-  };
-  wrap.addEventListener('touchstart', e => {
-    if (e.target && e.target.closest && e.target.closest('.zoom-bar')) return;
-    e.preventDefault();
-    if (e.touches.length === 1) { drag = true; pinch = false; lx = e.touches[0].clientX; ly = e.touches[0].clientY; }
-    else if (e.touches.length === 2) { drag = false; pinch = true; ldist = dist(e.touches[0], e.touches[1]); const m = mid(e.touches[0], e.touches[1]); lmx = m.x; lmy = m.y; }
-  }, { passive: false });
-  wrap.addEventListener('touchmove', e => {
-    if (e.touches.length === 2 && pinch) {
-      e.preventDefault();
-      const d = dist(e.touches[0], e.touches[1]), m = mid(e.touches[0], e.touches[1]);
-      if (ldist > 5) {
-        const oldS = gView.scale, newS = Math.max(10, Math.min(260, oldS * (d / ldist))), ratio = newS / oldS;
-        const w = wrap.clientWidth || 340, h = wrap.clientHeight || 340;
-        const cx = w / 2 + gView.offsetX, cy = h / 2 + gView.offsetY;
-        gView.scale = newS;
-        gView.offsetX = (m.x - (lmx - cx) * ratio) - w / 2;
-        gView.offsetY = (m.y - (lmy - cy) * ratio) - h / 2;
-      }
-      ldist = d; lmx = m.x; lmy = m.y; graphDraw();
-    } else if (e.touches.length === 1 && drag) {
-      e.preventDefault();
-      gView.offsetX += e.touches[0].clientX - lx; gView.offsetY += e.touches[0].clientY - ly;
-      lx = e.touches[0].clientX; ly = e.touches[0].clientY; graphDraw();
-    }
-  }, { passive: false });
-  wrap.addEventListener('touchend', e => {
-    if (e.touches.length === 1) { pinch = false; drag = true; lx = e.touches[0].clientX; ly = e.touches[0].clientY; }
-    else { drag = false; pinch = false; }
-  });
-})();
-
-function graphDraw() {
-  const wrap = document.getElementById('graphWrap');
-  const cv = document.getElementById('graphCv');
-  const dpr = window.devicePixelRatio || 1;
-  const w = wrap.clientWidth || 340, h = wrap.clientHeight || 340;
-  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-  const ctx = cv.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-
-  const cx = w / 2 + gView.offsetX, cy = h / 2 + gView.offsetY, sc = gView.scale;
-  const toX = x => cx + x * sc, toY = y => cy - y * sc;
-  let step = sc < 20 ? 5 : (sc < 34 ? 2 : (sc > 110 ? 0.5 : 1));
-  const minX = Math.floor(-cx / sc / step) * step, maxX = Math.ceil((w - cx) / sc / step) * step;
-  const minY = Math.floor((cy - h) / sc / step) * step, maxY = Math.ceil(cy / sc / step) * step;
-
-  ctx.strokeStyle = '#F1F5F9'; ctx.lineWidth = 1; ctx.fillStyle = '#94A3B8'; ctx.font = '10px sans-serif';
-  for (let x = minX; x <= maxX + 1e-6; x += step) {
-    const px = toX(x); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
-    if (Math.abs(x) > 1e-6) ctx.fillText(String(Number(x.toFixed(1))), px + 2, Math.min(h - 6, Math.max(12, cy + 12)));
-  }
-  for (let y = minY; y <= maxY + 1e-6; y += step) {
-    const py = toY(y); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
-    if (Math.abs(y) > 1e-6) ctx.fillText(String(Number(y.toFixed(1))), Math.min(w - 22, Math.max(4, cx + 4)), py - 2);
-  }
-  ctx.strokeStyle = '#64748B'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(w, cy); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke();
-
-  const info = document.getElementById('graphInfo');
-  if (gMode === 0) {
-    const a = gState.a, m = Math.min(gState.m, gState.n), n = Math.max(gState.m, gState.n);
-    const f = x => (x - a) * (x - a) - 1.5;
-    ctx.fillStyle = 'rgba(59,130,246,0.1)'; ctx.fillRect(toX(m), 0, Math.max(2, toX(n) - toX(m)), h);
-    ctx.setLineDash([6, 5]); ctx.strokeStyle = '#F97316'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(toX(a), 0); ctx.lineTo(toX(a), h); ctx.stroke(); ctx.setLineDash([]);
-    ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 2; ctx.beginPath();
-    for (let px = 0; px <= w; px += 2) { const y = f((px - cx) / sc); px === 0 ? ctx.moveTo(px, toY(y)) : ctx.lineTo(px, toY(y)); }
-    ctx.stroke();
-    ctx.strokeStyle = '#2563EB'; ctx.lineWidth = 3.5; ctx.beginPath();
-    for (let i = 0; i <= 100; i++) { const x = m + (n - m) * i / 100; i === 0 ? ctx.moveTo(toX(x), toY(f(x))) : ctx.lineTo(toX(x), toY(f(x))); }
-    ctx.stroke();
-    const minPt = a < m ? m : (a > n ? n : a);
-    ctx.fillStyle = '#EF4444'; ctx.beginPath(); ctx.arc(toX(minPt), toY(f(minPt)), 6, 0, Math.PI * 2); ctx.fill();
-    info.innerHTML = `<b>f(x) = (x - ${a.toFixed(2)})² - 1.5</b>，区间 [${m.toFixed(1)}, ${n.toFixed(1)}]<br/><span style="color:#DC2626;font-weight:600;">● 最小值在 x=${minPt.toFixed(2)}，值为 ${f(minPt).toFixed(2)}</span>`;
-  } else if (gMode === 1) {
-    const A = gState.A, wv = Math.abs(gState.w) < 0.05 ? 0.1 : gState.w, phi = gState.phi;
-    ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1.5; ctx.beginPath();
-    for (let px = 0; px <= w; px += 2) { const y = Math.sin((px - cx) / sc); px === 0 ? ctx.moveTo(px, toY(y)) : ctx.lineTo(px, toY(y)); }
-    ctx.stroke();
-    ctx.strokeStyle = '#10B981'; ctx.lineWidth = 3; ctx.beginPath();
-    for (let px = 0; px <= w; px += 2) { const y = A * Math.sin(wv * ((px - cx) / sc) + phi); px === 0 ? ctx.moveTo(px, toY(y)) : ctx.lineTo(px, toY(y)); }
-    ctx.stroke();
-    info.innerHTML = `<b>y = ${A.toFixed(2)} sin(${wv.toFixed(2)}x + ${phi.toFixed(2)})</b><br/>振幅 |A|=${Math.abs(A).toFixed(2)}，最小正周期 T=${(2 * Math.PI / Math.abs(wv)).toFixed(2)}`;
-  } else if (gMode === 2) {
-    let a = gState.base; if (a <= 0.02) a = 0.05; if (Math.abs(a - 1) < 0.02) a = 1.05;
-    ctx.setLineDash([6, 5]); ctx.strokeStyle = '#94A3B8'; ctx.beginPath(); ctx.moveTo(toX(minX), toY(minX)); ctx.lineTo(toX(maxX), toY(maxX)); ctx.stroke(); ctx.setLineDash([]);
-    ctx.strokeStyle = '#3B82F6'; ctx.lineWidth = 3; ctx.beginPath(); let st = false;
-    for (let px = 0; px <= w; px += 2) { const py = toY(Math.pow(a, (px - cx) / sc)); if (py >= -200 && py <= h + 200) { st ? ctx.lineTo(px, py) : ctx.moveTo(px, py); st = true; } else st = false; }
-    ctx.stroke();
-    ctx.strokeStyle = '#A855F7'; ctx.lineWidth = 3; ctx.beginPath(); st = false;
-    for (let px = 0; px <= w; px += 2) { const x = (px - cx) / sc; if (x <= 0.005) { st = false; continue; } const py = toY(Math.log(x) / Math.log(a)); if (py >= -200 && py <= h + 200) { st ? ctx.lineTo(px, py) : ctx.moveTo(px, py); st = true; } else st = false; }
-    ctx.stroke();
-    info.innerHTML = `<span style="color:#2563EB;font-weight:600;">蓝线 y=${a.toFixed(2)}ˣ</span> 与 <span style="color:#9333EA;font-weight:600;">紫线 y=log_${a.toFixed(2)}(x)</span> 关于 y=x 对称（${a > 1 ? '单调递增' : '单调递减'}）`;
-  } else {
-    let a = gState.pa; if (Math.abs(a) < 0.05) a = 0.1; const b = gState.pb;
-    ctx.setLineDash([6, 5]); ctx.strokeStyle = '#94A3B8'; ctx.beginPath(); ctx.moveTo(toX(minX), toY(a * minX)); ctx.lineTo(toX(maxX), toY(a * maxX)); ctx.stroke(); ctx.setLineDash([]);
-    ctx.strokeStyle = '#EC4899'; ctx.lineWidth = 3; ctx.beginPath(); let st = false;
-    for (let px = 0; px <= w; px += 2) { const x = (px - cx) / sc; if (Math.abs(x) < 0.04) { st = false; continue; } const py = toY(a * x + b / x); if (py >= -300 && py <= h + 300) { st ? ctx.lineTo(px, py) : ctx.moveTo(px, py); st = true; } else st = false; }
-    ctx.stroke();
-    if (a * b > 0) {
-      const x0 = Math.sqrt(b / a), y0 = a * x0 + b / x0;
-      ctx.fillStyle = '#EF4444';
-      ctx.beginPath(); ctx.arc(toX(x0), toY(y0), 6, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(toX(-x0), toY(-y0), 6, 0, Math.PI * 2); ctx.fill();
-      info.innerHTML = `<b>对勾函数 y = ${a.toFixed(1)}x + (${b.toFixed(1)})/x</b><br/><span style="color:#DC2626;font-weight:600;">● 拐点 (±${x0.toFixed(2)}, ±${y0.toFixed(2)})</span>`;
-    } else {
-      info.innerHTML = `<b>双刀函数 y = ${a.toFixed(1)}x + (${b.toFixed(1)})/x</b>（各自单调，无拐点）`;
-    }
-  }
-}
-
 // 绑定事件
 document.getElementById('searchInput').addEventListener('input', e => { searchQuery = e.target.value; renderHome(); });
 document.getElementById('btnStartSession').addEventListener('click', () => {
   const list = getFilteredCards();
   if (list.length) { session = { queue: list.slice(0, 10), index: 0, easy: 0, hard: 0, forgot: 0 }; enterStudyView(); }
 });
+document.getElementById('btnFlashSprint').addEventListener('click', startFlashSprint);
+document.getElementById('btnFlashBack').addEventListener('click', exitFlashSprint);
+document.getElementById('btnGenVariant').addEventListener('click', generateVariant);
 document.getElementById('btnSync').addEventListener('click', () => syncWithPc(false));
 document.getElementById('btnSettings').addEventListener('click', openSettings);
 document.getElementById('btnIosTip').addEventListener('click', () => {
@@ -866,5 +1038,8 @@ document.getElementById('btnShowSolution').addEventListener('click', () => {
 });
 document.getElementById('btnOpenPad').addEventListener('click', openPad);
 document.getElementById('btnOpenTutor').addEventListener('click', openTutor);
+document.getElementById('tutorInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') sendTutor();
+});
 
 initCards();

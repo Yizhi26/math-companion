@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<link rel="stylesheet" href="katex/katex.min.css" />
+<script src="katex/katex.min.js"></script>
+<style>
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #FFFFFF; color: #0F172A; }
+
+  .stage { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  .canvas-wrap { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  canvas { width: 100%; height: 100%; display: block; }
+
+  .top-float {
+    position: absolute; top: 8px; left: 8px; right: 8px; z-index: 20;
+    display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+  }
+  .tabs {
+    display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px;
+    pointer-events: auto;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    flex-shrink: 0; padding: 7px 11px; border: 1px solid rgba(203,213,225,0.85); border-radius: 999px;
+    background: rgba(255,255,255,0.88); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    color: #334155; font-size: 12px; font-weight: 600; box-shadow: 0 2px 6px rgba(15,23,42,0.08);
+    cursor: pointer;
+  }
+  .tab.active { background: #3B82F6; border-color: #3B82F6; color: #FFFFFF; }
+
+  .info-float {
+    align-self: flex-start; max-width: calc(100% - 54px); pointer-events: auto;
+    font-size: 12px; line-height: 1.5; color: #1E293B;
+    background: rgba(239,246,255,0.90); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(191,219,254,0.9); padding: 6px 10px; border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(15,23,42,0.06);
+  }
+
+  .right-bar {
+    position: absolute; top: 56px; right: 8px; z-index: 25;
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .fab-btn {
+    width: 40px; height: 40px; border: 1px solid rgba(203,213,225,0.9); border-radius: 12px;
+    background: rgba(255,255,255,0.92); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    color: #1E293B; font-size: 18px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 8px rgba(15,23,42,0.12);
+  }
+  .fab-btn:active { background: #E2E8F0; }
+  .fab-param {
+    background: #3B82F6; border-color: #3B82F6; color: #FFFFFF;
+    font-size: 11px; flex-direction: column; height: 46px; line-height: 1.2;
+  }
+  .fab-param.collapsed { background: rgba(255,255,255,0.94); color: #2563EB; border-color: #93C5FD; }
+
+  .drawer {
+    position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 30;
+    background: rgba(255,255,255,0.93); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(203,213,225,0.95); border-radius: 16px;
+    box-shadow: 0 8px 28px rgba(15,23,42,0.16);
+    display: flex; flex-direction: column; max-height: 44vh;
+    transition: transform 0.22s ease, opacity 0.22s ease;
+  }
+  .drawer.hidden { transform: translateY(115%); opacity: 0; pointer-events: none; }
+  .drawer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 12px 6px; border-bottom: 1px solid #E2E8F0; flex-shrink: 0;
+  }
+  .drawer-title { font-size: 13px; font-weight: 700; color: #0F172A; }
+  .drawer-close {
+    border: none; background: #EFF6FF; color: #1D4ED8; border-radius: 8px;
+    padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .drawer-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 8px 12px 12px; }
+
+  .ctrl { margin-top: 8px; }
+  .ctrl:first-child { margin-top: 0; }
+  .ctrl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+  .ctrl-label { font-size: 12px; font-weight: 600; color: #1E293B; flex: 1; }
+  .num-input { width: 78px; padding: 3px 7px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 13px; font-weight: 600; text-align: right; color: #0F172A; background: #F8FAFC; }
+  .num-input:focus { outline: none; border-color: #3B82F6; background: #FFFFFF; }
+  input[type=range] { width: 100%; height: 22px; accent-color: #3B82F6; margin: 0; }
+  .sub-toggle { display: flex; gap: 6px; margin-bottom: 8px; }
+  .sub-btn { flex: 1; padding: 6px; border: 1px solid #CBD5E1; border-radius: 8px; background: #F8FAFC; font-size: 12px; font-weight: 600; color: #334155; cursor: pointer; }
+  .sub-btn.active { background: #DBEAFE; border-color: #3B82F6; color: #1D4ED8; }
+
+  .fn-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; padding: 6px 8px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; }
+  .fn-top { display: flex; align-items: center; gap: 6px; }
+  .fn-preview { font-size: 14px; min-height: 22px; overflow-x: auto; padding: 2px 4px; color: #0F172A; }
+  .fn-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .fn-input { flex: 1; padding: 6px 9px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 13px; font-family: monospace; color: #0F172A; background: #FFFFFF; }
+  .fn-input:focus { outline: none; border-color: #3B82F6; }
+  .fn-del { border: none; background: #FEE2E2; color: #DC2626; border-radius: 7px; padding: 5px 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .fn-add { width: 100%; border: 1.5px dashed #93C5FD; background: #EFF6FF; color: #1D4ED8; border-radius: 9px; padding: 6px; font-size: 12px; font-weight: 700; margin-bottom: 6px; cursor: pointer; }
+  .sym-bar { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; margin-bottom: 6px; }
+  .sym-bar::-webkit-scrollbar { display: none; }
+  .sym-btn { flex-shrink: 0; border: 1px solid #CBD5E1; background: #F8FAFC; color: #1E293B; border-radius: 7px; padding: 4px 8px; font-size: 12px; font-weight: 600; font-family: monospace; cursor: pointer; }
+  .sym-btn:active { background: #DBEAFE; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="canvas-wrap" id="wrap">
+    <canvas id="cv"></canvas>
+  </div>
+
+  <div class="top-float">
+    <div class="tabs" id="modeTabs">
+      <button class="tab" onclick="setMode(0, this)">✨ 自由公式</button>
+      <button class="tab" onclick="setMode(1, this)">动轴定区间</button>
+      <button class="tab" onclick="setMode(2, this)">三角函数</button>
+      <button class="tab" onclick="setMode(3, this)">指对函数</button>
+      <button class="tab" onclick="setMode(4, this)">对勾/双刀</button>
+      <button class="tab" onclick="setMode(5, this)">圆锥曲线</button>
+      <button class="tab" onclick="setMode(6, this)">导数切线</button>
+    </div>
+    <div id="info" class="info-float"></div>
+  </div>
+
+  <div class="right-bar">
+    <button class="fab-btn fab-param" id="btnToggleDrawer" onclick="toggleDrawer()">
+      <span style="font-size:15px;">🎛</span>
+      <span id="paramBtnTxt">收起</span>
+    </button>
+    <button class="fab-btn" onclick="zoomBy(1.25)">+</button>
+    <button class="fab-btn" onclick="zoomBy(0.8)">−</button>
+    <button class="fab-btn" onclick="resetView()" style="font-size:15px;">↺</button>
+  </div>
+
+  <div class="drawer" id="paramDrawer">
+    <div class="drawer-head">
+      <span class="drawer-title" id="drawerTitle">公式与参数调节</span>
+      <button class="drawer-close" onclick="toggleDrawer()">收起全屏看图 ⌄</button>
+    </div>
+    <div class="drawer-body" id="controls"></div>
+  </div>
+</div>
+
+<script>
+let mode = 0;
+let drawerOpen = true;
+const FN_COLORS = ['#2563EB', '#10B981', '#9333EA', '#F97316'];
+const CUSTOM_PARAMS = { a: 1.0, b: 0.0, c: 0.0, k: 1.0, m: 0.0, h: 0.0, p: 1.0 };
+let customFns = ['a*(x-b)^2 + c', 'k*x + m'];
+let activeFnIdx = 0;
+
+const state = {
+  a: 1.0, c: -1.5, m: 0.0, n: 2.0,
+  A: 1.5, w: 1.0, phi: 0.0, tk: 0.0,
+  base: 2.0, ek: 0.0,
+  pa: 1.0, pb: 4.0, pc: 0.0,
+  conicType: 0, ca: 3.0, cb: 2.0,
+  da: 1.0, db: 0.0, dx0: 0.8
+};
+const view = { offsetX: 0, offsetY: -40, scale: 48 };
+
+function toggleDrawer() {
+  drawerOpen = !drawerOpen;
+  const d = document.getElementById('paramDrawer');
+  const btn = document.getElementById('btnToggleDrawer');
+  const txt = document.getElementById('paramBtnTxt');
+  d.classList.toggle('hidden', !drawerOpen);
+  btn.classList.toggle('collapsed', !drawerOpen);
+  txt.textContent = drawerOpen ? '收起' : '参数';
+}
+
+function resetView() { view.offsetX = 0; view.offsetY = drawerOpen ? -50 : 0; view.scale = 48; draw(); }
+function zoomBy(factor) { view.scale = Math.max(10, Math.min(260, view.scale * factor)); draw(); }
+
+const MODE_TITLES = ['自由公式与动态参数', '动轴定区间参数', '三角函数参数', '指对函数参数', '对勾/双刀函数参数', '圆锥曲线参数', '导数切线与极值参数'];
+
+function setMode(m) {
+  mode = Math.max(0, Math.min(6, m));
+  document.querySelectorAll('.tab').forEach((b, i) => b.classList.toggle('active', i === mode));
+  const dt = document.getElementById('drawerTitle');
+  if (dt) dt.textContent = MODE_TITLES[mode] || '参数调节';
+  resetView();
+  renderControls();
+  draw();
+}
+window.selectModeByIndex = function(m) { setMode(m); };
+function setConicType(t) { state.conicType = t; renderControls(); draw(); }
+
+const RESERVED = new Set(['x', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'abs', 'sqrt', 'ln', 'log', 'exp', 'pow', 'pi', 'e', 'frac', 'cdot', 'left', 'right', 'times']);
+
+function toDisplayLatex(raw) {
+  let s = (raw || '').trim();
+  if (!s) return '';
+  s = s.replace(/^[yY]\s*=\s*/, '').replace(/^[fF]\(x\)\s*=\s*/, '');
+  s = s.replace(/\*/g, ' \\cdot ');
+  s = s.replace(/(?<!\\)\b(sin|cos|tan|ln|log)\b/g, '\\$1');
+  s = s.replace(/(?<!\\)\bpi\b/g, '\\pi');
+  s = s.replace(/(?<!\\)\bsqrt\(([^()]+)\)/g, '\\sqrt{$1}');
+  return s;
+}
+
+function renderLatexHtml(tex) {
+  if (typeof katex !== 'undefined') {
+    try { return katex.renderToString(tex, { throwOnError: false, displayMode: false }); } catch (_) {}
+  }
+  return tex;
+}
+
+function latexToJsExpr(raw) {
+  let s = (raw || '').trim();
+  if (!s) return '';
+  s = s.replace(/^[yY]\s*=\s*/, '').replace(/^[fF]\(x\)\s*=\s*/, '');
+  s = s.replace(/\\left|\\right/g, '');
+  s = s.replace(/\\cdot|\\times/g, '*');
+  s = s.replace(/\\div/g, '/');
+  s = s.replace(/\\pi/g, 'pi');
+  for (let i = 0; i < 3; i++) {
+    s = s.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '(($1)/($2))');
+    s = s.replace(/\\sqrt\{([^{}]+)\}/g, 'sqrt($1)');
+  }
+  s = s.replace(/\\(sin|cos|tan|asin|acos|atan|ln|log|exp|abs)/g, '$1');
+  s = s.replace(/\{/g, '(').replace(/\}/g, ')');
+  return s;
+}
+
+function detectCustomParams() {
+  const found = new Set();
+  customFns.forEach(expr => {
+    const clean = latexToJsExpr(expr);
+    const tokens = clean.match(/[a-zA-Z]+/g) || [];
+    tokens.forEach(t => {
+      if (!RESERVED.has(t) && t.length === 1) {
+        found.add(t);
+        if (CUSTOM_PARAMS[t] === undefined) CUSTOM_PARAMS[t] = 1.0;
+      }
+    });
+  });
+  return Array.from(found);
+}
+
+function compileExpr(raw) {
+  let s = latexToJsExpr(raw);
+  if (!s) return null;
+  s = s.replace(/（/g, '(').replace(/）/g, ')').replace(/，/g, ',').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+  s = s.replace(/π/g, 'pi');
+  s = s.replace(/(\d)([a-zA-Z(])/g, '$1*$2');
+  s = s.replace(/(\))(\d|[a-zA-Z(])/g, '$1*$2');
+  s = s.replace(/\b([a-df-zA-Z])x\b/g, '$1*x');
+  s = s.replace(/\^/g, '**');
+  s = s.replace(/\bln\b/g, 'Math.log')
+       .replace(/\blog\b/g, 'Math.log10')
+       .replace(/\bsin\b/g, 'Math.sin')
+       .replace(/\bcos\b/g, 'Math.cos')
+       .replace(/\btan\b/g, 'Math.tan')
+       .replace(/\basin\b/g, 'Math.asin')
+       .replace(/\bacos\b/g, 'Math.acos')
+       .replace(/\batan\b/g, 'Math.atan')
+       .replace(/\babs\b/g, 'Math.abs')
+       .replace(/\bsqrt\b/g, 'Math.sqrt')
+       .replace(/\bexp\b/g, 'Math.exp')
+       .replace(/\bpi\b/g, 'Math.PI')
+       .replace(/\be\b/g, 'Math.E');
+  try {
+    const fn = new Function('x', 'P', 'with(P){ return (' + s + '); }');
+    fn(1, CUSTOM_PARAMS);
+    return fn;
+  } catch (e) {
+    return null;
+  }
+}
+
+function updateFnPreview(idx) {
+  const el = document.getElementById('fn_prev_' + idx);
+  if (!el) return;
+  const color = FN_COLORS[idx % FN_COLORS.length];
+  el.innerHTML = '<span style="color:' + color + ';">' + renderLatexHtml('y_' + (idx + 1) + ' = ' + toDisplayLatex(customFns[idx])) + '</span>';
+}
+
+function onCustomFnEdit(idx, val) {
+  customFns[idx] = val;
+  updateFnPreview(idx);
+  renderCustomParamSliders();
+  draw();
+}
+function addCustomFn() {
+  if (customFns.length >= 4) return;
+  customFns.push('sin(a*x) + c');
+  activeFnIdx = customFns.length - 1;
+  renderControls();
+  draw();
+}
+function removeCustomFn(idx) {
+  if (customFns.length <= 1) return;
+  customFns.splice(idx, 1);
+  activeFnIdx = Math.min(activeFnIdx, customFns.length - 1);
+  renderControls();
+  draw();
+}
+function insertSym(sym) {
+  const inp = document.getElementById('fn_inp_' + activeFnIdx);
+  if (!inp) return;
+  const start = inp.selectionStart ?? inp.value.length;
+  const end = inp.selectionEnd ?? inp.value.length;
+  inp.value = inp.value.slice(0, start) + sym + inp.value.slice(end);
+  customFns[activeFnIdx] = inp.value;
+  inp.focus();
+  const pos = start + sym.length;
+  inp.setSelectionRange(pos, pos);
+  updateFnPreview(activeFnIdx);
+  renderCustomParamSliders();
+  draw();
+}
+
+function onCustomParamSlide(key, val) {
+  const v = parseFloat(val); if (isNaN(v)) return;
+  CUSTOM_PARAMS[key] = v;
+  const numEl = document.getElementById('cp_num_' + key);
+  if (numEl) numEl.value = v;
+  draw();
+}
+function onCustomParamNum(key, val) {
+  const v = parseFloat(val); if (isNaN(v)) return;
+  CUSTOM_PARAMS[key] = v;
+  const rngEl = document.getElementById('cp_rng_' + key);
+  if (rngEl) rngEl.value = Math.max(-10, Math.min(10, v));
+  draw();
+}
+
+function renderCustomParamSliders() {
+  const box = document.getElementById('customParamsBox');
+  if (!box) return;
+  const params = detectCustomParams();
+  if (!params.length) {
+    box.innerHTML = '<div style="font-size:12px;color:#64748B;">提示：在公式里加入 a、b、c、k 等字母，会自动生成滑块（如 c 控制上下平移）！</div>';
+    return;
+  }
+  box.innerHTML = params.map(p => {
+    const val = CUSTOM_PARAMS[p] ?? 1.0;
+    return '<div class="ctrl">' +
+      '<div class="ctrl-head"><span class="ctrl-label">参数 ' + p + '</span>' +
+      '<input class="num-input" id="cp_num_' + p + '" type="number" step="0.1" value="' + val + '" oninput="onCustomParamNum(\'' + p + '\', this.value)" /></div>' +
+      '<input id="cp_rng_' + p + '" type="range" min="-10" max="10" step="0.1" value="' + Math.max(-10, Math.min(10, val)) + '" oninput="onCustomParamSlide(\'' + p + '\', this.value)" />' +
+    '</div>';
+  }).join('');
+}
+
+function sliderHtml(id, label, min, max, step, val) {
+  return '<div class="ctrl">' +
+    '<div class="ctrl-head">' +
+      '<span class="ctrl-label">' + label + '</span>' +
+      '<input class="num-input" id="num_' + id + '" type="number" step="' + step + '" value="' + val + '" oninput="onNumInput(\'' + id + '\', this.value)" />' +
+    '</div>' +
+    '<input id="rng_' + id + '" type="range" min="' + min + '" max="' + max + '" step="' + step + '" value="' + Math.max(min, Math.min(max, val)) + '" oninput="onSlide(\'' + id + '\', this.value)" />' +
+  '</div>';
+}
+
+function onSlide(key, val) {
+  const v = parseFloat(val); if (isNaN(v)) return;
+  state[key] = v;
+  const numEl = document.getElementById('num_' + key);
+  if (numEl) numEl.value = v;
+  draw();
+}
+function onNumInput(key, val) {
+  const v = parseFloat(val); if (isNaN(v)) return;
+  state[key] = v;
+  const rngEl = document.getElementById('rng_' + key);
+  if (rngEl) rngEl.value = Math.max(parseFloat(rngEl.min), Math.min(parseFloat(rngEl.max), v));
+  draw();
+}
+
+function renderControls() {
+  const el = document.getElementById('controls');
+  if (mode === 0) {
+    const syms = [
+      ['x', 'x'], ['x²', '^{2}'], ['分式', '\\frac{1}{x}'], ['根号', '\\sqrt{x}'],
+      ['sin', '\\sin('], ['cos', '\\cos('], ['ln', '\\ln('], ['π', '\\pi'],
+      ['+', '+'], ['-', '-'], ['(', '('], [')', ')'],
+      ['a', 'a'], ['b', 'b'], ['c', 'c'], ['k', 'k']
+    ];
+    let html = '<div class="sym-bar">' + syms.map(pair => {
+      const esc = pair[1].replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      return '<button class="sym-btn" onclick="insertSym(\'' + esc + '\')">' + pair[0] + '</button>';
+    }).join('') + '</div>';
+    customFns.forEach((expr, idx) => {
+      html += '<div class="fn-row">' +
+        '<div class="fn-preview" id="fn_prev_' + idx + '"></div>' +
+        '<div class="fn-top">' +
+          '<span class="fn-dot" style="background:' + FN_COLORS[idx % FN_COLORS.length] + '"></span>' +
+          '<input class="fn-input" id="fn_inp_' + idx + '" value="' + expr.replace(/"/g, '&quot;') + '" onfocus="activeFnIdx=' + idx + '" oninput="onCustomFnEdit(' + idx + ', this.value)" placeholder="支持 LaTeX，如 \\frac{a}{x} + c" />' +
+          (customFns.length > 1 ? '<button class="fn-del" onclick="removeCustomFn(' + idx + ')">✕</button>' : '') +
+        '</div>' +
+      '</div>';
+    });
+    if (customFns.length < 4) {
+      html += '<button class="fn-add" onclick="addCustomFn()">+ 添加对比函数曲线（最多 4 条）</button>';
+    }
+    html += '<div id="customParamsBox"></div>';
+    el.innerHTML = html;
+    customFns.forEach((_, idx) => updateFnPreview(idx));
+    renderCustomParamSliders();
+  } else if (mode === 1) {
+    el.innerHTML =
+      sliderHtml('a', '对称轴 a（左右平移）', -10, 10, 0.1, state.a) +
+      sliderHtml('c', '纵轴偏置 c（Y 轴上下平移）', -10, 10, 0.1, state.c) +
+      sliderHtml('m', '区间左端点 m', -10, 10, 0.2, state.m) +
+      sliderHtml('n', '区间右端点 n', -10, 10, 0.2, state.n);
+  } else if (mode === 2) {
+    el.innerHTML =
+      sliderHtml('A', '振幅 A', -6, 6, 0.1, state.A) +
+      sliderHtml('w', '角频率 ω', 0.2, 6, 0.1, state.w) +
+      sliderHtml('phi', '初相 φ（左右平移）', -6.28, 6.28, 0.1, state.phi) +
+      sliderHtml('tk', '纵轴偏置 k（Y 轴上下平移）', -6, 6, 0.1, state.tk);
+  } else if (mode === 3) {
+    el.innerHTML =
+      sliderHtml('base', '底数 a（a>0 且 a≠1）', 0.1, 10, 0.05, state.base) +
+      sliderHtml('ek', '纵轴偏置 k（Y 轴上下平移）', -6, 6, 0.1, state.ek);
+  } else if (mode === 4) {
+    el.innerHTML =
+      sliderHtml('pa', '一次项系数 a（a≠0）', -5, 5, 0.1, state.pa) +
+      sliderHtml('pb', '反比例系数 b（b>0 对勾，b<0 双刀）', -16, 16, 0.2, state.pb) +
+      sliderHtml('pc', '常数项 c（Y 轴上下平移）', -8, 8, 0.1, state.pc);
+  } else if (mode === 5) {
+    el.innerHTML =
+      '<div class="sub-toggle">' +
+        '<button class="sub-btn ' + (state.conicType === 0 ? 'active' : '') + '" onclick="setConicType(0)">椭圆 x²/a² + y²/b² = 1</button>' +
+        '<button class="sub-btn ' + (state.conicType === 1 ? 'active' : '') + '" onclick="setConicType(1)">双曲线 x²/a² - y²/b² = 1</button>' +
+      '</div>' +
+      sliderHtml('ca', '半轴长 a（a > 0）', 0.5, 8, 0.1, state.ca) +
+      sliderHtml('cb', '半轴长 b（b > 0）', 0.5, 8, 0.1, state.cb);
+  } else {
+    el.innerHTML =
+      sliderHtml('dx0', '切点横坐标 x₀（观察切线斜率）', -4, 4, 0.1, state.dx0) +
+      sliderHtml('da', '参数 a（决定极值点 ±√a）', -2, 4, 0.1, state.da) +
+      sliderHtml('db', '常数项 b（Y 轴上下平移）', -6, 6, 0.2, state.db);
+  }
+}
+
+(function bindDrag() {
+  const wrap = document.getElementById('wrap');
+  let dragging = false, lastX = 0, lastY = 0;
+  let pinching = false, lastDist = 0, lastMidX = 0, lastMidY = 0;
+  const touchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+  const touchMid = (t1, t2) => {
+    const rect = wrap.getBoundingClientRect();
+    return { x: (t1.clientX + t2.clientX) * 0.5 - rect.left, y: (t1.clientY + t2.clientY) * 0.5 - rect.top };
+  };
+
+  // 触屏单指平移 + 双指捏合缩放
+  wrap.addEventListener('touchstart', e => {
+    e.preventDefault();
+    if (e.touches.length === 1) { dragging = true; pinching = false; lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; }
+    else if (e.touches.length === 2) {
+      dragging = false; pinching = true;
+      lastDist = touchDist(e.touches[0], e.touches[1]);
+      const mid = touchMid(e.touches[0], e.touches[1]);
+      lastMidX = mid.x; lastMidY = mid.y;
+    }
+  }, { passive: false });
+
+  wrap.addEventListener('touchmove', e => {
+    if (e.touches.length === 2 && pinching) {
+      e.preventDefault();
+      const dist = touchDist(e.touches[0], e.touches[1]);
+      const mid = touchMid(e.touches[0], e.touches[1]);
+      if (lastDist > 5) {
+        const oldScale = view.scale, newScale = Math.max(10, Math.min(260, oldScale * (dist / lastDist))), ratio = newScale / oldScale;
+        const cssW = wrap.clientWidth || 360, cssH = wrap.clientHeight || 600;
+        const cx = cssW / 2 + view.offsetX, cy = cssH / 2 + view.offsetY;
+        view.scale = newScale;
+        view.offsetX = (mid.x - (lastMidX - cx) * ratio) - cssW / 2;
+        view.offsetY = (mid.y - (lastMidY - cy) * ratio) - cssH / 2;
+      }
+      lastDist = dist; lastMidX = mid.x; lastMidY = mid.y; draw();
+    } else if (e.touches.length === 1 && dragging) {
+      e.preventDefault();
+      view.offsetX += e.touches[0].clientX - lastX;
+      view.offsetY += e.touches[0].clientY - lastY;
+      lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; draw();
+    }
+  }, { passive: false });
+
+  wrap.addEventListener('touchend', e => {
+    if (e.touches.length === 1) { pinching = false; dragging = true; lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; }
+    else { dragging = false; pinching = false; }
+  });
+
+  // 鼠标拖拽 + 滚轮缩放（方便电脑 / iPad 鼠标操作）
+  let mouseDown = false;
+  wrap.addEventListener('mousedown', e => { mouseDown = true; lastX = e.clientX; lastY = e.clientY; });
+  window.addEventListener('mousemove', e => {
+    if (!mouseDown) return;
+    view.offsetX += e.clientX - lastX;
+    view.offsetY += e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY; draw();
+  });
+  window.addEventListener('mouseup', () => { mouseDown = false; });
+  wrap.addEventListener('wheel', e => {
+    e.preventDefault();
+    zoomBy(e.deltaY < 0 ? 1.12 : 0.89);
+  }, { passive: false });
+})();
+
+function draw() {
+  const wrap = document.getElementById('wrap');
+  const cv = document.getElementById('cv');
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = wrap.clientWidth || 360, cssH = wrap.clientHeight || 600;
+  if (cv.width !== Math.round(cssW * dpr) || cv.height !== Math.round(cssH * dpr)) {
+    cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+  }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+
+  const cx = cssW / 2 + view.offsetX, cy = cssH / 2 + view.offsetY, scale = view.scale;
+  const toX = x => cx + x * scale, toY = y => cy - y * scale;
+  let gridStep = scale < 20 ? 5 : (scale < 34 ? 2 : (scale > 110 ? 0.5 : 1));
+  const minX = Math.floor(-cx / scale / gridStep) * gridStep, maxX = Math.ceil((cssW - cx) / scale / gridStep) * gridStep;
+  const minY = Math.floor((cy - cssH) / scale / gridStep) * gridStep, maxY = Math.ceil(cy / scale / gridStep) * gridStep;
+
+  ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 1; ctx.fillStyle = '#94A3B8'; ctx.font = '10px sans-serif';
+  for (let x = minX; x <= maxX + 1e-6; x += gridStep) {
+    const px = toX(x); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, cssH); ctx.stroke();
+    if (Math.abs(x) > 1e-6) ctx.fillText(String(Number(x.toFixed(1))), px + 2, Math.min(cssH - 6, Math.max(12, cy + 12)));
+  }
+  for (let y = minY; y <= maxY + 1e-6; y += gridStep) {
+    const py = toY(y); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(cssW, py); ctx.stroke();
+    if (Math.abs(y) > 1e-6) ctx.fillText(String(Number(y.toFixed(1))), Math.min(cssW - 22, Math.max(4, cx + 4)), py - 2);
+  }
+  ctx.strokeStyle = '#64748B'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(cssW, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, cssH); ctx.stroke();
+
+  const info = document.getElementById('info');
+
+  if (mode === 0) {
+    const summaries = [];
+    customFns.forEach((expr, idx) => {
+      const fn = compileExpr(expr);
+      const color = FN_COLORS[idx % FN_COLORS.length];
+      if (!fn) {
+        summaries.push('<span style="color:#DC2626;">y' + (idx + 1) + ' 语法待补全</span>');
+        return;
+      }
+      ctx.strokeStyle = color; ctx.lineWidth = 3;
+      ctx.beginPath();
+      let started = false, prevPy = null;
+      for (let px = 0; px <= cssW; px += 1.5) {
+        const x = (px - cx) / scale;
+        let y;
+        try { y = fn(x, CUSTOM_PARAMS); } catch (_) { y = NaN; }
+        if (!Number.isFinite(y)) { started = false; prevPy = null; continue; }
+        const py = toY(y);
+        if (py < -400 || py > cssH + 400 || (prevPy !== null && Math.abs(py - prevPy) > cssH * 0.9)) {
+          started = false;
+        } else {
+          if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+        }
+        prevPy = py;
+      }
+      ctx.stroke();
+      summaries.push('<span style="color:' + color + ';">' + renderLatexHtml('y_' + (idx + 1) + '=' + toDisplayLatex(expr)) + '</span>');
+    });
+    info.innerHTML = summaries.join(' &nbsp;｜&nbsp; ');
+  } else if (mode === 1) {
+    const a = state.a, c = state.c, m = Math.min(state.m, state.n), n = Math.max(state.m, state.n);
+    const f = x => (x - a) * (x - a) + c;
+    ctx.fillStyle = 'rgba(59,130,246,0.10)'; ctx.fillRect(toX(m), 0, Math.max(2, toX(n) - toX(m)), cssH);
+    ctx.setLineDash([6, 5]); ctx.strokeStyle = '#F97316'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(toX(a), 0); ctx.lineTo(toX(a), cssH); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 2; ctx.beginPath();
+    for (let px = 0; px <= cssW; px += 2) { const y = f((px - cx) / scale); px === 0 ? ctx.moveTo(px, toY(y)) : ctx.lineTo(px, toY(y)); }
+    ctx.stroke();
+    ctx.strokeStyle = '#2563EB'; ctx.lineWidth = 3.5; ctx.beginPath();
+    for (let i = 0; i <= 120; i++) { const x = m + (n - m) * i / 120; i === 0 ? ctx.moveTo(toX(x), toY(f(x))) : ctx.lineTo(toX(x), toY(f(x))); }
+    ctx.stroke();
+    const minPt = a < m ? m : (a > n ? n : a);
+    ctx.fillStyle = '#EF4444'; ctx.beginPath(); ctx.arc(toX(minPt), toY(f(minPt)), 6, 0, Math.PI * 2); ctx.fill();
+    const cSign = c >= 0 ? '+' + c.toFixed(1) : c.toFixed(1);
+    info.innerHTML = renderLatexHtml('f(x)=(x-' + a.toFixed(1) + ')^2' + cSign + ',\\; x\\in[' + m.toFixed(1) + ',' + n.toFixed(1) + ']') + ' &nbsp;<span style="color:#DC2626;font-weight:600;">min=' + f(minPt).toFixed(2) + '</span>';
+  } else if (mode === 2) {
+    const A = state.A, w = Math.abs(state.w) < 0.05 ? 0.1 : state.w, phi = state.phi, k = state.tk;
+    ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1.5; ctx.beginPath();
+    for (let px = 0; px <= cssW; px += 2) { const y = Math.sin((px - cx) / scale); px === 0 ? ctx.moveTo(px, toY(y)) : ctx.lineTo(px, toY(y)); }
+    ctx.stroke();
+    ctx.strokeStyle = '#10B981'; ctx.lineWidth = 3; ctx.beginPath();
+    for (let px = 0; px <= cssW; px += 2) { const y = A * Math.sin(w * ((px - cx) / scale) + phi) + k; px === 0 ? ctx.moveTo(px, toY(y)) : ctx.lineTo(px, toY(y)); }
+    ctx.stroke();
+    const pSign = phi >= 0 ? '+' + phi.toFixed(1) : phi.toFixed(1);
+    const kSign = k >= 0 ? '+' + k.toFixed(1) : k.toFixed(1);
+    info.innerHTML = renderLatexHtml('y=' + A.toFixed(1) + '\\sin(' + w.toFixed(1) + 'x' + pSign + ')' + kSign + ',\\; T=' + (2 * Math.PI / Math.abs(w)).toFixed(2));
+  } else if (mode === 3) {
+    let a = state.base; if (a <= 0.02) a = 0.05; if (Math.abs(a - 1) < 0.02) a = 1.05;
+    const k = state.ek;
+    ctx.setLineDash([6, 5]); ctx.strokeStyle = '#94A3B8'; ctx.beginPath(); ctx.moveTo(toX(minX), toY(minX)); ctx.lineTo(toX(maxX), toY(maxX)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = '#3B82F6'; ctx.lineWidth = 3; ctx.beginPath(); let st = false;
+    for (let px = 0; px <= cssW; px += 2) { const py = toY(Math.pow(a, (px - cx) / scale) + k); if (py >= -200 && py <= cssH + 200) { st ? ctx.lineTo(px, py) : ctx.moveTo(px, py); st = true; } else st = false; }
+    ctx.stroke();
+    ctx.strokeStyle = '#A855F7'; ctx.lineWidth = 3; ctx.beginPath(); st = false;
+    for (let px = 0; px <= cssW; px += 2) { const x = (px - cx) / scale; if (x <= 0.005) { st = false; continue; } const py = toY(Math.log(x) / Math.log(a) + k); if (py >= -200 && py <= cssH + 200) { st ? ctx.lineTo(px, py) : ctx.moveTo(px, py); st = true; } else st = false; }
+    ctx.stroke();
+    const kSign = k >= 0 ? '+' + k.toFixed(1) : k.toFixed(1);
+    info.innerHTML = '<span style="color:#2563EB;">' + renderLatexHtml('y=' + a.toFixed(2) + '^x' + kSign) + '</span> ｜ <span style="color:#9333EA;">' + renderLatexHtml('y=\\log_{' + a.toFixed(2) + '}x' + kSign) + '</span>';
+  } else if (mode === 4) {
+    let a = state.pa; if (Math.abs(a) < 0.05) a = 0.1; const b = state.pb, c = state.pc;
+    ctx.setLineDash([6, 5]); ctx.strokeStyle = '#94A3B8'; ctx.beginPath(); ctx.moveTo(toX(minX), toY(a * minX + c)); ctx.lineTo(toX(maxX), toY(a * maxX + c)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = '#EC4899'; ctx.lineWidth = 3; ctx.beginPath(); let st = false;
+    for (let px = 0; px <= cssW; px += 2) { const x = (px - cx) / scale; if (Math.abs(x) < 0.04) { st = false; continue; } const py = toY(a * x + b / x + c); if (py >= -300 && py <= cssH + 300) { st ? ctx.lineTo(px, py) : ctx.moveTo(px, py); st = true; } else st = false; }
+    ctx.stroke();
+    const cSign = c >= 0 ? '+' + c.toFixed(1) : c.toFixed(1);
+    if (a * b > 0) {
+      const x0 = Math.sqrt(b / a), y1 = a * x0 + b / x0 + c, y2 = -a * x0 - b / x0 + c;
+      ctx.fillStyle = '#EF4444';
+      ctx.beginPath(); ctx.arc(toX(x0), toY(y1), 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(toX(-x0), toY(y2), 6, 0, Math.PI * 2); ctx.fill();
+      info.innerHTML = renderLatexHtml('y=' + a.toFixed(1) + 'x+\\frac{' + b.toFixed(1) + '}{x}' + cSign + ',\\; x_0=\\pm' + x0.toFixed(2));
+    } else {
+      info.innerHTML = renderLatexHtml('y=' + a.toFixed(1) + 'x+\\frac{' + b.toFixed(1) + '}{x}' + cSign);
+    }
+  } else if (mode === 5) {
+    const a = Math.max(0.3, Math.abs(state.ca)), b = Math.max(0.3, Math.abs(state.cb));
+    if (state.conicType === 0) {
+      ctx.strokeStyle = '#2563EB'; ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.ellipse(toX(0), toY(0), a * scale, b * scale, 0, 0, Math.PI * 2); ctx.stroke();
+      const c = Math.sqrt(Math.abs(a * a - b * b)), e = c / Math.max(a, b);
+      ctx.fillStyle = '#EF4444';
+      if (a >= b) { ctx.beginPath(); ctx.arc(toX(-c), toY(0), 5.5, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(toX(c), toY(0), 5.5, 0, Math.PI * 2); ctx.fill(); }
+      else { ctx.beginPath(); ctx.arc(toX(0), toY(-c), 5.5, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(toX(0), toY(c), 5.5, 0, Math.PI * 2); ctx.fill(); }
+      info.innerHTML = renderLatexHtml('\\frac{x^2}{' + (a*a).toFixed(1) + '}+\\frac{y^2}{' + (b*b).toFixed(1) + '}=1,\\; e=' + e.toFixed(3));
+    } else {
+      ctx.setLineDash([6, 5]); ctx.strokeStyle = '#94A3B8'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(toX(minX), toY((b/a)*minX)); ctx.lineTo(toX(maxX), toY((b/a)*maxX)); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(toX(minX), toY(-(b/a)*minX)); ctx.lineTo(toX(maxX), toY(-(b/a)*maxX)); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#7C3AED'; ctx.lineWidth = 3.2;
+      [-1, 1].forEach(signX => { [-1, 1].forEach(signY => { ctx.beginPath(); let started = false; for (let t = 0; t <= 2.4; t += 0.04) { const px = toX(signX * a * Math.cosh(t)), py = toY(signY * b * Math.sinh(t)); if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py); } ctx.stroke(); }); });
+      const c = Math.sqrt(a * a + b * b), e = c / a;
+      ctx.fillStyle = '#EF4444';
+      ctx.beginPath(); ctx.arc(toX(-c), toY(0), 5.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(toX(c), toY(0), 5.5, 0, Math.PI * 2); ctx.fill();
+      info.innerHTML = renderLatexHtml('\\frac{x^2}{' + (a*a).toFixed(1) + '}-\\frac{y^2}{' + (b*b).toFixed(1) + '}=1,\\; e=' + e.toFixed(3));
+    }
+  } else {
+    const a = state.da, b = state.db, x0 = state.dx0;
+    const f = x => x * x * x - 3 * a * x + b;
+    const df = x => 3 * x * x - 3 * a;
+    ctx.strokeStyle = '#2563EB'; ctx.lineWidth = 3; ctx.beginPath(); let st = false;
+    for (let px = 0; px <= cssW; px += 2) { const py = toY(f((px - cx) / scale)); if (py >= -300 && py <= cssH + 300) { st ? ctx.lineTo(px, py) : ctx.moveTo(px, py); st = true; } else st = false; }
+    ctx.stroke();
+    const y0 = f(x0), k = df(x0);
+    ctx.strokeStyle = '#F97316'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(toX(minX), toY(y0 + k * (minX - x0))); ctx.lineTo(toX(maxX), toY(y0 + k * (maxX - x0))); ctx.stroke();
+    if (a > 0) {
+      const rx = Math.sqrt(a); ctx.fillStyle = '#10B981';
+      ctx.beginPath(); ctx.arc(toX(-rx), toY(f(-rx)), 5.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(toX(rx), toY(f(rx)), 5.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#EF4444'; ctx.beginPath(); ctx.arc(toX(x0), toY(y0), 6.5, 0, Math.PI * 2); ctx.fill();
+    const bSign = b >= 0 ? '+' + b.toFixed(1) : b.toFixed(1);
+    info.innerHTML = renderLatexHtml('f(x)=x^3-' + (3*a).toFixed(1) + 'x' + bSign + ',\\; f\'(' + x0.toFixed(1) + ')=' + k.toFixed(2));
+  }
+}
+
+window.addEventListener('resize', draw);
+window.addEventListener('message', e => {
+  if (e.data && typeof e.data.selectMode === 'number') setMode(e.data.selectMode);
+});
+setMode(0);
+requestAnimationFrame(draw);
+setTimeout(draw, 120);
+</script>
+</body>
+</html>
