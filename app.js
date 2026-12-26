@@ -420,27 +420,45 @@ async function sendTutor() {
 }
 
 // ==================== 草稿纸（Apple Pencil / 星闪笔防手掌误触 + 局部擦/整线擦） ====================
-let padTool = 'pen'; // pen | pixel | stroke
+let padTool = 'pen'; // pen | pixel | stroke | pan
 let padColor = '#1E293B';
 let padPenSize = 3.5;
 let padEraserSize = 24;
 let padPalmReject = false;
+let padShowProblem = true;
+let padPanX = 0, padPanY = 0;
 let padStrokes = [];
 let padUndoStack = [];
 let padActiveStroke = null;
 let padActivePointerId = null;
 
 function openPad() {
+  const card = session ? session.queue[session.index] : null;
+  const pBox = document.getElementById('padProblemBox');
+  if (card && card.problem) {
+    renderMath(pBox, card.problem);
+    pBox.classList.toggle('hidden', !padShowProblem);
+  } else {
+    pBox.classList.add('hidden');
+  }
   document.getElementById('padModal').classList.remove('hidden');
   setTimeout(padResizeAndDraw, 30);
 }
 function closePad() { document.getElementById('padModal').classList.add('hidden'); }
+function padToggleProblem() {
+  padShowProblem = !padShowProblem;
+  document.getElementById('padProblemBox').classList.toggle('hidden', !padShowProblem);
+  document.getElementById('btnPadProblem').textContent = padShowProblem ? '藏题' : '看题';
+  setTimeout(padResizeAndDraw, 20);
+}
+function padResetPan() { padPanX = 0; padPanY = 0; padResizeAndDraw(); }
 
 function padSetTool(t) {
   padTool = t;
   document.getElementById('toolPen').className = t === 'pen' ? 'btn btn-primary' : 'btn btn-outline';
   document.getElementById('toolPixel').className = t === 'pixel' ? 'btn btn-primary' : 'btn btn-outline';
   document.getElementById('toolStroke').className = t === 'stroke' ? 'btn btn-primary' : 'btn btn-outline';
+  document.getElementById('toolPan').className = t === 'pan' ? 'btn btn-primary' : 'btn btn-outline';
   updatePadSizeLabel();
 }
 function padTogglePalm() {
@@ -482,6 +500,21 @@ function padClear() {
   padRedrawInk();
 }
 
+function padDrawGrid() {
+  const cv = document.getElementById('padGridCv');
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.width / dpr, h = cv.height / dpr;
+  const gctx = cv.getContext('2d');
+  gctx.clearRect(0, 0, w, h);
+  gctx.strokeStyle = '#D6DEE8';
+  gctx.lineWidth = 1.15;
+  const step = 28;
+  const sx = padPanX - Math.floor(padPanX / step) * step;
+  const sy = padPanY - Math.floor(padPanY / step) * step;
+  for (let x = sx; x < w; x += step) { gctx.beginPath(); gctx.moveTo(x, 0); gctx.lineTo(x, h); gctx.stroke(); }
+  for (let y = sy; y < h; y += step) { gctx.beginPath(); gctx.moveTo(0, y); gctx.lineTo(w, y); gctx.stroke(); }
+}
+
 function padResizeAndDraw() {
   const stage = document.getElementById('padStage');
   const dpr = window.devicePixelRatio || 1;
@@ -492,12 +525,7 @@ function padResizeAndDraw() {
     cv.height = Math.round(h * dpr);
     cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
   });
-  const gctx = document.getElementById('padGridCv').getContext('2d');
-  gctx.clearRect(0, 0, w, h);
-  gctx.strokeStyle = '#F1F5F9';
-  gctx.lineWidth = 1;
-  for (let x = 28; x < w; x += 28) { gctx.beginPath(); gctx.moveTo(x, 0); gctx.lineTo(x, h); gctx.stroke(); }
-  for (let y = 28; y < h; y += 28) { gctx.beginPath(); gctx.moveTo(0, y); gctx.lineTo(w, y); gctx.stroke(); }
+  padDrawGrid();
   padRedrawInk();
 }
 
@@ -512,13 +540,15 @@ function drawSmoothLine(ctx, s) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   if (pts.length === 1) {
-    ctx.beginPath(); ctx.arc(pts[0].x, pts[0].y, s.width * 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(pts[0].x + padPanX, pts[0].y + padPanY, s.width * 0.5, 0, Math.PI * 2); ctx.fill();
   } else {
-    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+    ctx.beginPath(); ctx.moveTo(pts[0].x + padPanX, pts[0].y + padPanY);
     for (let i = 1; i < pts.length - 1; i++) {
-      ctx.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) * 0.5, (pts[i].y + pts[i + 1].y) * 0.5);
+      const p1x = pts[i].x + padPanX, p1y = pts[i].y + padPanY;
+      const p2x = pts[i + 1].x + padPanX, p2y = pts[i + 1].y + padPanY;
+      ctx.quadraticCurveTo(p1x, p1y, (p1x + p2x) * 0.5, (p1y + p2y) * 0.5);
     }
-    ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+    ctx.lineTo(pts[pts.length - 1].x + padPanX, pts[pts.length - 1].y + padPanY);
     ctx.stroke();
   }
   ctx.restore();
@@ -543,25 +573,32 @@ function ptNearStroke(p, s, r) {
 (function bindPadPointer() {
   const cv = document.getElementById('padInkCv');
   let erasedInStroke = [];
+  let lastScreenX = 0, lastScreenY = 0;
 
-  function getPt(e) {
+  function getScreenPt(e) {
     const rect = cv.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
+  function toWorldPt(sp) { return { x: sp.x - padPanX, y: sp.y - padPanY }; }
 
   cv.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'pen' && !padPalmReject) {
-      padPalmReject = true;
-      const b = document.getElementById('btnPalm');
-      b.className = 'btn btn-primary';
-      b.textContent = '防误触:开';
+    if (padTool !== 'pan') {
+      if (e.pointerType === 'pen' && !padPalmReject) {
+        padPalmReject = true;
+        const b = document.getElementById('btnPalm');
+        b.className = 'btn btn-primary';
+        b.textContent = '防误触:开';
+      }
+      if (padPalmReject && e.pointerType !== 'pen') return;
     }
-    if (padPalmReject && e.pointerType !== 'pen') return;
     e.preventDefault();
     cv.setPointerCapture(e.pointerId);
     padActivePointerId = e.pointerId;
-    const pt = getPt(e);
+    const sp = getScreenPt(e);
+    lastScreenX = sp.x; lastScreenY = sp.y;
+    const pt = toWorldPt(sp);
 
+    if (padTool === 'pan') return;
     if (padTool === 'stroke') {
       erasedInStroke = [];
       const hit = padStrokes.filter(s => !s.clear && ptNearStroke(pt, s, 20));
@@ -585,10 +622,19 @@ function ptNearStroke(p, s, r) {
   cv.addEventListener('pointermove', e => {
     if (e.pointerId !== padActivePointerId) return;
     e.preventDefault();
+    if (padTool === 'pan') {
+      const sp = getScreenPt(e);
+      padPanX = Math.max(-2400, Math.min(2400, padPanX + (sp.x - lastScreenX)));
+      padPanY = Math.max(-2400, Math.min(2400, padPanY + (sp.y - lastScreenY)));
+      lastScreenX = sp.x; lastScreenY = sp.y;
+      padDrawGrid();
+      padRedrawInk();
+      return;
+    }
     const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
     if (padTool === 'stroke') {
       events.forEach(ev => {
-        const pt = getPt(ev);
+        const pt = toWorldPt(getScreenPt(ev));
         const hit = padStrokes.filter(s => !s.clear && ptNearStroke(pt, s, 20));
         if (hit.length) {
           padStrokes = padStrokes.filter(s => !hit.includes(s));
@@ -598,7 +644,7 @@ function ptNearStroke(p, s, r) {
       padRedrawInk();
     } else if (padActiveStroke) {
       events.forEach(ev => {
-        const pt = getPt(ev);
+        const pt = toWorldPt(getScreenPt(ev));
         const last = padActiveStroke.points[padActiveStroke.points.length - 1];
         if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 1.2) {
           padActiveStroke.points.push(pt);
@@ -683,6 +729,8 @@ function graphRenderControls() {
     return { x: (a.clientX + b.clientX) * 0.5 - r.left, y: (a.clientY + b.clientY) * 0.5 - r.top };
   };
   wrap.addEventListener('touchstart', e => {
+    if (e.target && e.target.closest && e.target.closest('.zoom-bar')) return;
+    e.preventDefault();
     if (e.touches.length === 1) { drag = true; pinch = false; lx = e.touches[0].clientX; ly = e.touches[0].clientY; }
     else if (e.touches.length === 2) { drag = false; pinch = true; ldist = dist(e.touches[0], e.touches[1]); const m = mid(e.touches[0], e.touches[1]); lmx = m.x; lmy = m.y; }
   }, { passive: false });

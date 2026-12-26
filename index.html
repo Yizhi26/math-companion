@@ -108,10 +108,16 @@
       background: #fff; border-radius: 18px; width: 100%; max-width: 780px; max-height: 88vh;
       display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 12px 36px rgba(0,0,0,0.22);
     }
-    .pad-box { height: 84vh; max-width: 96vw; }
+    .pad-box { height: 92vh; max-width: 98vw; }
     .pad-toolbar {
-      display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px;
-      background: #F8FAFC; border-bottom: 1px solid var(--border);
+      display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; padding: 8px 10px;
+      background: #F8FAFC; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none;
+    }
+    .pad-toolbar::-webkit-scrollbar { display: none; }
+    .pad-toolbar > * { flex-shrink: 0; }
+    .pad-problem {
+      background: #F0F7FF; border-bottom: 1px solid #CBD5E1; padding: 8px 12px;
+      max-height: 136px; overflow-y: auto; font-size: 14px; line-height: 1.65;
     }
     .color-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
     .color-dot.active { border-color: #93C5FD; transform: scale(1.12); }
@@ -239,23 +245,26 @@
     </div>
   </div>
 
-  <!-- 手写草稿纸弹窗（支持 Apple Pencil / 星闪笔防手掌误触 + 局部擦/整线擦） -->
+  <!-- 手写草稿纸弹窗（顶部看题 + 顶栏可横滑 + 加深网格 + Apple Pencil 防误触 + 局部/整线擦） -->
   <div class="modal-mask hidden" id="padModal">
     <div class="modal-box pad-box">
       <div class="pad-toolbar">
         <button class="btn btn-primary" id="toolPen" onclick="padSetTool('pen')">✏️ 画笔</button>
-        <button class="btn btn-outline" id="toolPixel" onclick="padSetTool('pixel')">局部擦</button>
-        <button class="btn btn-outline" id="toolStroke" onclick="padSetTool('stroke')">整线擦</button>
-        <button class="btn btn-outline" id="btnPalm" onclick="padTogglePalm()">防误触</button>
         <div class="color-dot active" style="background:#1E293B" onclick="padSetColor('#1E293B', this)"></div>
         <div class="color-dot" style="background:#2563EB" onclick="padSetColor('#2563EB', this)"></div>
         <div class="color-dot" style="background:#DC2626" onclick="padSetColor('#DC2626', this)"></div>
+        <button class="btn btn-outline" id="toolPixel" onclick="padSetTool('pixel')">局部擦</button>
+        <button class="btn btn-outline" id="toolStroke" onclick="padSetTool('stroke')">整线擦</button>
+        <button class="btn btn-outline" id="toolPan" onclick="padSetTool('pan')">移画布</button>
+        <button class="btn btn-outline" id="btnPalm" onclick="padTogglePalm()">防误触</button>
         <button class="btn btn-tonal" id="btnPadSize" onclick="padToggleSize()">细笔</button>
-        <div style="flex:1"></div>
+        <button class="btn btn-tonal" id="btnPadProblem" onclick="padToggleProblem()">藏题</button>
+        <button class="btn btn-outline" onclick="padResetPan()">回中心</button>
         <button class="btn btn-outline" onclick="padUndo()">撤销</button>
         <button class="btn btn-outline" onclick="padClear()">清空</button>
         <button class="btn btn-outline" onclick="closePad()">关闭</button>
       </div>
+      <div class="pad-problem" id="padProblemBox"></div>
       <div class="pad-stage" id="padStage">
         <canvas id="padGridCv"></canvas>
         <canvas id="padInkCv"></canvas>
