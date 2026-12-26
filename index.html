@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="高中数学" />
+  <meta name="theme-color" content="#3B82F6" />
+  <title>高中数学陪学</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="stylesheet" href="katex/katex.min.css" />
+  <script src="katex/katex.min.js"></script>
+  <script src="katex/auto-render.min.js"></script>
+  <style>
+    :root {
+      --bg: #F8FAFC; --card: #FFFFFF; --text: #0F172A; --muted: #64748B;
+      --blue: #3B82F6; --green: #10B981; --orange: #F59E0B; --red: #EF4444; --purple: #8B5CF6;
+      --border: #E2E8F0;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    }
+    .app-shell { display: flex; flex-direction: column; height: 100%; max-width: 900px; margin: 0 auto; }
+    .topbar {
+      display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+      padding-top: max(10px, env(safe-area-inset-top));
+      background: var(--card); border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .topbar-title { font-size: 18px; font-weight: 700; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .btn {
+      border: none; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-tonal { background: #EFF6FF; color: #1D4ED8; }
+    .btn-outline { background: #fff; color: #1E293B; border: 1.5px solid #CBD5E1; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-orange { background: var(--orange); color: #fff; }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn:active { opacity: 0.82; }
+    .main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px; }
+    .bottombar {
+      display: flex; background: var(--card); border-top: 1px solid var(--border);
+      padding-bottom: max(6px, env(safe-area-inset-bottom)); flex-shrink: 0;
+    }
+    .nav-item {
+      flex: 1; border: none; background: transparent; padding: 10px 6px 8px; font-size: 12px;
+      font-weight: 600; color: var(--muted); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    }
+    .nav-item.active { color: var(--blue); }
+    .banner {
+      background: #EFF6FF; color: #1D4ED8; border-radius: 10px; padding: 8px 12px;
+      font-size: 12px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+    .stat-box { background: var(--card); border-radius: 12px; padding: 10px 12px; box-shadow: 0 1px 3px rgba(15,23,42,0.05); }
+    .stat-label { font-size: 11px; color: var(--muted); }
+    .stat-val { font-size: 21px; font-weight: 700; margin-top: 2px; }
+    .search-row { display: flex; gap: 8px; margin-bottom: 8px; }
+    .search-input {
+      flex: 1; border: 1.5px solid #CBD5E1; border-radius: 12px; padding: 10px 12px;
+      font-size: 14px; background: #fff; outline: none;
+    }
+    .search-input:focus { border-color: var(--blue); }
+    .chip-row { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 6px; scrollbar-width: none; }
+    .chip-row::-webkit-scrollbar { display: none; }
+    .chip {
+      flex-shrink: 0; border: 1px solid #CBD5E1; background: #fff; color: #334155;
+      border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 500; cursor: pointer;
+    }
+    .chip.active { background: var(--blue); color: #fff; border-color: var(--blue); font-weight: 600; }
+    .card-item {
+      background: var(--card); border-radius: 14px; padding: 13px 14px; margin-bottom: 10px;
+      box-shadow: 0 1px 4px rgba(15,23,42,0.05); cursor: pointer;
+    }
+    .card-head { display: flex; align-items: center; gap: 8px; }
+    .card-title { font-size: 15px; font-weight: 700; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px; flex-shrink: 0; }
+    .card-meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .card-sub { font-size: 11px; color: #94A3B8; margin-top: 3px; }
+    .section {
+      background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px;
+      box-shadow: 0 1px 4px rgba(15,23,42,0.05);
+    }
+    .section-title { font-size: 14px; font-weight: 700; margin-bottom: 8px; }
+    .math-body { font-size: 16px; line-height: 1.75; word-wrap: break-word; }
+    .katex-display { margin: 8px 0; overflow-x: auto; overflow-y: hidden; }
+    .progress-bar { height: 3px; background: #E2E8F0; width: 100%; }
+    .progress-fill { height: 100%; background: var(--blue); transition: width 0.2s; }
+    .review-bar {
+      display: flex; gap: 8px; padding: 10px 12px; background: #fff; border-top: 1px solid var(--border);
+      padding-bottom: max(10px, env(safe-area-inset-bottom)); flex-shrink: 0;
+    }
+    .review-bar .btn { flex: 1; padding: 11px 6px; font-size: 14px; }
+    .hidden { display: none !important; }
+
+    /* 弹窗遮罩 */
+    .modal-mask {
+      position: fixed; inset: 0; background: rgba(15,23,42,0.48); z-index: 100;
+      display: flex; align-items: center; justify-content: center; padding: 12px;
+    }
+    .modal-box {
+      background: #fff; border-radius: 18px; width: 100%; max-width: 780px; max-height: 88vh;
+      display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 12px 36px rgba(0,0,0,0.22);
+    }
+    .pad-box { height: 84vh; max-width: 96vw; }
+    .pad-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px;
+      background: #F8FAFC; border-bottom: 1px solid var(--border);
+    }
+    .color-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+    .color-dot.active { border-color: #93C5FD; transform: scale(1.12); }
+    .pad-stage { position: relative; flex: 1; background: #FFFEFA; touch-action: none; overflow: hidden; }
+    .pad-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+    /* 动态图像实验室 */
+    .graph-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+    .graph-tab { flex: 1; border: none; border-radius: 10px; padding: 9px 4px; background: #E2E8F0; color: #334155; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .graph-tab.active { background: var(--blue); color: #fff; }
+    .canvas-wrap { position: relative; width: 100%; height: 50vh; min-height: 340px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: #fff; touch-action: none; }
+    .canvas-wrap canvas { width: 100%; height: 100%; display: block; }
+    .zoom-bar { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .zoom-btn { width: 34px; height: 34px; border: 1px solid #CBD5E1; border-radius: 8px; background: rgba(255,255,255,0.92); font-size: 17px; font-weight: 700; cursor: pointer; }
+    .hint-badge { position: absolute; bottom: 8px; left: 8px; font-size: 11px; color: var(--muted); background: rgba(255,255,255,0.88); padding: 3px 8px; border-radius: 6px; pointer-events: none; }
+    .graph-info { font-size: 13px; line-height: 1.6; background: #EFF6FF; padding: 8px 10px; border-radius: 8px; margin-top: 8px; }
+    .ctrl { margin-top: 10px; }
+    .ctrl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 13px; font-weight: 600; }
+    .num-input { width: 84px; padding: 4px 8px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 14px; font-weight: 600; text-align: right; }
+    .ctrl input[type=range] { width: 100%; accent-color: var(--blue); }
+
+    /* AI 导学 */
+    .tutor-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-height: 240px; }
+    .tutor-msg { padding: 10px 12px; border-radius: 12px; font-size: 14px; line-height: 1.65; }
+    .tutor-msg.ai { background: #F1F5F9; }
+    .tutor-msg.user { background: #DBEAFE; }
+    .tutor-input-row { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部栏 -->
+    <div class="topbar" id="homeTopbar">
+      <div class="topbar-title" id="topbarTitle">高中数学陪学</div>
+      <button class="btn btn-outline" id="btnSettings" style="padding:6px 10px;" title="AI导学设置">⚙️</button>
+      <button class="btn btn-tonal" id="btnIosTip" title="添加到主屏幕">iOS安装</button>
+      <button class="btn btn-primary" id="btnSync">同步PC</button>
+    </div>
+
+    <div class="topbar hidden" id="studyTopbar">
+      <button class="btn btn-outline" id="btnBack" style="padding:6px 10px;">← 返回</button>
+      <div class="topbar-title" id="studyTitle" style="font-size:15px;"></div>
+      <button class="btn btn-tonal" id="btnOpenPad">✏️ 草稿纸</button>
+      <button class="btn btn-primary" id="btnOpenTutor">AI导学</button>
+    </div>
+    <div class="progress-bar hidden" id="studyProgressBar"><div class="progress-fill" id="studyProgressFill"></div></div>
+
+    <!-- 主内容区：首页卡片列表 -->
+    <div class="main" id="viewHome">
+      <div class="banner hidden" id="banner"><span id="bannerText"></span><button class="btn" style="padding:2px 6px;background:transparent;" onclick="hideBanner()">✕</button></div>
+      <div class="stats">
+        <div class="stat-box"><div class="stat-label">今日待刷</div><div class="stat-val" id="statDue" style="color:var(--blue)">0</div></div>
+        <div class="stat-box"><div class="stat-label">今日已学</div><div class="stat-val" id="statStudied" style="color:var(--green)">0</div></div>
+        <div class="stat-box"><div class="stat-label">薄弱项</div><div class="stat-val" id="statWeak" style="color:var(--orange)">0</div></div>
+        <div class="stat-box"><div class="stat-label">题库总数</div><div class="stat-val" id="statTotal" style="color:var(--purple)">0</div></div>
+      </div>
+      <div class="search-row">
+        <input class="search-input" id="searchInput" type="search" placeholder="搜知识点/题型（如 互异性、值域）" />
+        <button class="btn btn-primary" id="btnStartSession" style="padding:0 16px;">▶ 开刷</button>
+      </div>
+      <div class="chip-row" id="modeChips"></div>
+      <div class="chip-row" id="chapterChips"></div>
+      <div id="cardList"></div>
+    </div>
+
+    <!-- 主内容区：遮挡刷题页 -->
+    <div class="main hidden" id="viewStudy">
+      <div class="section">
+        <div class="section-title" style="color:var(--blue)">📝 典型例题（点右上角 ✏️ 开草稿纸）</div>
+        <div class="math-body" id="studyProblem"></div>
+      </div>
+      <button class="btn btn-outline" id="btnShowHint" style="width:100%;padding:12px;margin-bottom:12px;">💡 卡壳了？点我展开「破题提示」（不剧透答案）</button>
+      <div class="section hidden" id="secHint">
+        <div class="section-title" style="color:var(--orange)">💡 破题提示与条件反射</div>
+        <div class="math-body" id="studyHint"></div>
+        <div class="math-body" id="studyReflex" style="margin-top:8px;font-size:14px;color:#B45309;"></div>
+      </div>
+      <button class="btn btn-primary" id="btnShowSolution" style="width:100%;padding:12px;margin-bottom:12px;">👁 查看完整解析与 B 站原视频秒数</button>
+      <div class="section hidden" id="secSolution">
+        <div class="section-title" style="color:var(--green)">✅ 完整解析</div>
+        <div class="math-body" id="studySolution"></div>
+      </div>
+      <div class="section hidden" id="secPitfalls">
+        <div class="section-title" style="color:var(--red)">⚠️ 核心思路与易错禁区</div>
+        <div class="math-body" id="studyConcept" style="font-size:15px;"></div>
+        <div class="math-body" id="studyPitfalls" style="font-size:15px;color:#B91C1C;margin-top:6px;"></div>
+      </div>
+      <a class="btn btn-tonal hidden" id="btnBiliJump" target="_blank" rel="noopener" style="width:100%;padding:12px;text-decoration:none;margin-bottom:16px;">▶ 直达 B 站讲解秒数</a>
+    </div>
+
+    <!-- 主内容区：动态图像实验室 -->
+    <div class="main hidden" id="viewGraph">
+      <div class="graph-tabs">
+        <button class="graph-tab active" onclick="graphSetMode(0, this)">动轴定区间</button>
+        <button class="graph-tab" onclick="graphSetMode(1, this)">三角函数</button>
+        <button class="graph-tab" onclick="graphSetMode(2, this)">指对函数</button>
+        <button class="graph-tab" onclick="graphSetMode(3, this)">对勾/双刀</button>
+      </div>
+      <div class="section" style="padding:10px;">
+        <div class="canvas-wrap" id="graphWrap">
+          <canvas id="graphCv"></canvas>
+          <div class="zoom-bar">
+            <button class="zoom-btn" onclick="graphZoom(1.25)">+</button>
+            <button class="zoom-btn" onclick="graphZoom(0.8)">−</button>
+            <button class="zoom-btn" onclick="graphReset()" style="font-size:14px;">↺</button>
+          </div>
+          <div class="hint-badge">单指拖动平移 · 双指捏合缩放</div>
+        </div>
+        <div class="graph-info" id="graphInfo"></div>
+      </div>
+      <div class="section" id="graphControls"></div>
+    </div>
+
+    <!-- 底部刷题三键 -->
+    <div class="review-bar hidden" id="reviewBar">
+      <button class="btn btn-red" onclick="submitRating('forgot')">彻底忘了</button>
+      <button class="btn btn-orange" onclick="submitRating('hard')">有点卡壳</button>
+      <button class="btn btn-green" onclick="submitRating('easy')">直接秒杀</button>
+    </div>
+
+    <!-- 底部主导航 -->
+    <div class="bottombar" id="mainBottombar">
+      <button class="nav-item active" id="navCards" onclick="switchTab('home')"><span>📚</span><span>刷题卡片</span></button>
+      <button class="nav-item" id="navGraph" onclick="switchTab('graph')"><span>📈</span><span>动态图像</span></button>
+    </div>
+  </div>
+
+  <!-- 手写草稿纸弹窗（支持 Apple Pencil / 星闪笔防手掌误触 + 局部擦/整线擦） -->
+  <div class="modal-mask hidden" id="padModal">
+    <div class="modal-box pad-box">
+      <div class="pad-toolbar">
+        <button class="btn btn-primary" id="toolPen" onclick="padSetTool('pen')">✏️ 画笔</button>
+        <button class="btn btn-outline" id="toolPixel" onclick="padSetTool('pixel')">局部擦</button>
+        <button class="btn btn-outline" id="toolStroke" onclick="padSetTool('stroke')">整线擦</button>
+        <button class="btn btn-outline" id="btnPalm" onclick="padTogglePalm()">防误触</button>
+        <div class="color-dot active" style="background:#1E293B" onclick="padSetColor('#1E293B', this)"></div>
+        <div class="color-dot" style="background:#2563EB" onclick="padSetColor('#2563EB', this)"></div>
+        <div class="color-dot" style="background:#DC2626" onclick="padSetColor('#DC2626', this)"></div>
+        <button class="btn btn-tonal" id="btnPadSize" onclick="padToggleSize()">细笔</button>
+        <div style="flex:1"></div>
+        <button class="btn btn-outline" onclick="padUndo()">撤销</button>
+        <button class="btn btn-outline" onclick="padClear()">清空</button>
+        <button class="btn btn-outline" onclick="closePad()">关闭</button>
+      </div>
+      <div class="pad-stage" id="padStage">
+        <canvas id="padGridCv"></canvas>
+        <canvas id="padInkCv"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- 设置弹窗（直连 DeepSeek AI 导学，免开电脑外网可用） -->
+  <div class="modal-mask hidden" id="settingsModal">
+    <div class="modal-box" style="max-width:460px;">
+      <div class="pad-toolbar">
+        <strong style="font-size:15px;">⚙️ AI 导学直连设置</strong>
+        <div style="flex:1"></div>
+        <button class="btn btn-outline" onclick="closeSettings()">关闭</button>
+      </div>
+      <div style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+        <div style="font-size:12px;color:#64748B;line-height:1.5;">
+          填入 DeepSeek API Key 后，iPhone / iPad 即使<strong>不连你的电脑、在纯静态网页下</strong>也能随时直连使用 AI 苏格拉底导学（Key 仅保存在当前设备本地）。留空则默认走 PC 局域网同步服务。
+        </div>
+        <label style="font-size:12px;font-weight:600;">DeepSeek API Key</label>
+        <input class="search-input" id="setAiKey" type="password" placeholder="sk-..." />
+        <label style="font-size:12px;font-weight:600;">API Base URL</label>
+        <input class="search-input" id="setAiUrl" type="text" placeholder="https://api.deepseek.com" />
+        <label style="font-size:12px;font-weight:600;">模型名称</label>
+        <input class="search-input" id="setAiModel" type="text" placeholder="deepseek-chat" />
+        <button class="btn btn-primary" style="padding:11px;margin-top:4px;" onclick="saveSettings()">保存设置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI 苏格拉底导学弹窗 -->
+  <div class="modal-mask hidden" id="tutorModal">
+    <div class="modal-box">
+      <div class="pad-toolbar">
+        <strong style="font-size:15px;">🤖 AI 苏格拉底导学</strong>
+        <div style="flex:1"></div>
+        <button class="btn btn-outline" onclick="closeTutor()">关闭</button>
+      </div>
+      <div class="tutor-list" id="tutorList"></div>
+      <div class="tutor-input-row">
+        <input class="search-input" id="tutorInput" placeholder="说说你的第一步思路..." />
+        <button class="btn btn-primary" id="btnTutorSend" onclick="sendTutor()">发送</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
