@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 280">
+  <rect width="420" height="280" fill="#FFFFFF"/>
+
+  <!-- 阴影：目标平面与辅助平面 -->
+  <polygon points="260,220 185,182 185,57 260,95" fill="#3B82F6" fill-opacity="0.18"/>
+  <polygon points="195,220 157.5,201 195,95" fill="#3B82F6" fill-opacity="0.18"/>
+
+  <!-- 正方体隐藏棱 -->
+  <g stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="5 4" fill="none">
+    <line x1="130" y1="220" x2="185" y2="182"/>
+    <line x1="185" y1="182" x2="315" y2="182"/>
+  </g>
+
+  <!-- 正方体可见棱 -->
+  <g stroke="#475569" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="130" y1="220" x2="260" y2="220"/>
+    <line x1="260" y1="220" x2="315" y2="182"/>
+    <line x1="315" y1="182" x2="315" y2="57"/>
+    <line x1="130" y1="220" x2="130" y2="95"/>
+    <line x1="260" y1="220" x2="260" y2="95"/>
+    <line x1="130" y1="95" x2="260" y2="95"/>
+    <line x1="260" y1="95" x2="315" y2="57"/>
+    <line x1="315" y1="57" x2="185" y2="57"/>
+    <line x1="185" y1="57" x2="130" y2="95"/>
+  </g>
+
+  <!-- 目标平面 BDD1B1 的边界 -->
+  <g fill="none" stroke="#2563EB" stroke-width="2.5" stroke-linecap="round">
+    <line x1="260" y1="220" x2="185" y2="182"/>
+    <line x1="185" y1="57" x2="260" y2="95"/>
+    <line x1="260" y1="95" x2="260" y2="220"/>
+    <line x1="185" y1="182" x2="185" y2="57" stroke-dasharray="6 4"/>
+  </g>
+
+  <!-- 辅助线：EG、FG；待证线 EF -->
+  <g fill="none" stroke="#94A3B8" stroke-width="2" stroke-dasharray="5 4" stroke-linecap="round">
+    <line x1="195" y1="220" x2="195" y2="95"/>
+    <line x1="157.5" y1="201" x2="195" y2="95"/>
+  </g>
+  <line x1="195" y1="220" x2="157.5" y2="201" stroke="#2563EB" stroke-width="2.5" stroke-linecap="round"/>
+
+  <!-- 关键点 -->
+  <g fill="#EF4444">
+    <circle cx="195" cy="220" r="3.4"/>
+    <circle cx="157.5" cy="201" r="3.4"/>
+    <circle cx="195" cy="95" r="3.4"/>
+  </g>
+
+  <!-- 顶点与关键点标注 -->
+  <g font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-style="italic" fill="#0F172A">
+    <text x="122" y="227" text-anchor="end">A</text>
+    <text x="264" y="234">B</text>
+    <text x="320" y="187">C</text>
+    <text x="178" y="177" text-anchor="end">D</text>
+    <text x="122" y="92" text-anchor="end">A₁</text>
+    <text x="265" y="92">B₁</text>
+    <text x="320" y="54">C₁</text>
+    <text x="177" y="54" text-anchor="end">D₁</text>
+    <text x="198" y="236">E</text>
+    <text x="152" y="214" text-anchor="end">F</text>
+    <text x="202" y="84">G</text>
+  </g>
+
+  <!-- 图例 -->
+  <g font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" fill="#475569">
+    <rect x="322" y="221" width="12" height="10" fill="#3B82F6" fill-opacity="0.18" stroke="#2563EB" stroke-width="1.2"/>
+    <text x="339" y="230">目标面</text>
+    <rect x="322" y="241" width="12" height="10" fill="#3B82F6" fill-opacity="0.18" stroke="#94A3B8" stroke-width="1.2" stroke-dasharray="3 2"/>
+    <text x="339" y="250">辅助面</text>
+  </g>
+</svg>

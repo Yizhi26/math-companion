@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mc-pwa-v1.3.1';
+const CACHE_NAME = 'mc-pwa-v1.4.0';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -36,7 +36,7 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return;
 
   // KaTeX 字体与静态题库优先读缓存，HTML/JS 网络优先失败回退缓存
-  const isStaticAsset = url.pathname.includes('/katex/') || url.pathname.endsWith('icon.svg') || url.pathname.endsWith('manifest.json');
+  const isStaticAsset = url.pathname.includes('/katex/') || url.pathname.includes('/diagrams/') || url.pathname.endsWith('icon.svg') || url.pathname.endsWith('manifest.json');
   if (isStaticAsset) {
     event.respondWith(
       caches.match(req).then(cached => cached || fetch(req).then(resp => {

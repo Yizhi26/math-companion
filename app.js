@@ -4,7 +4,7 @@ const STORAGE_PENDING = 'mc_pwa_pending_v1';
 const STORAGE_AI_CFG = 'mc_pwa_ai_cfg_v1';
 const STORAGE_DAILY = 'mc_pwa_daily_stats_v1';
 const STORAGE_BUILTIN_VER = 'mc_pwa_builtin_ver_v1';
-const CURRENT_BUILTIN_VERSION = 5;
+const CURRENT_BUILTIN_VERSION = 6;
 const REMOVED_CARD_IDS = new Set(['math-rja-b1-001']);
 const IS_PUBLIC_STATIC = /\.github\.io$/i.test(window.location.hostname);
 
@@ -170,9 +170,26 @@ function hideBanner() {
   document.getElementById('banner').classList.add('hidden');
 }
 
-function renderMath(el, rawText) {
+function sanitizeInlineSvg(raw) {
+  const m = String(raw || '').match(/<svg\b[\s\S]*?<\/svg>/i);
+  if (!m) return '';
+  return m[0]
+    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+    .replace(/\son\w+\s*=\s*(['"]).*?\1/gi, '');
+}
+
+function renderMath(el, rawText, svgMarkup = '') {
   el.textContent = rawText || '';
-  el.innerHTML = el.innerHTML.replace(/\n/g, '<br/>');
+  let html = el.innerHTML.replace(
+    /!\[[^\]]*\]\((diagrams\/[A-Za-z0-9._-]+\.svg)\)/g,
+    '<div class="diagram-box"><img src="$1" alt="数学配图" /></div>'
+  );
+  html = html.replace(/\n/g, '<br/>');
+  const cleanSvg = svgMarkup ? sanitizeInlineSvg(svgMarkup) : '';
+  if (cleanSvg) {
+    html += `<div class="diagram-box">${cleanSvg}</div>`;
+  }
+  el.innerHTML = html;
   if (typeof renderMathInElement === 'function') {
     renderMathInElement(el, {
       delimiters: [
@@ -522,7 +539,7 @@ async function generateVariant() {
       const endpoint = cfg.url.endsWith('/v1') ? `${cfg.url}/chat/completions` : `${cfg.url}/v1/chat/completions`;
       const prompt =
         '你是人教A版高中数学命题专家。请根据下面的母题与考点，原创一道考点相同、难度相当、但数字/参数/问法焕然一新的变式题，用于检验学生是否真正掌握。\n' +
-        '请严格输出合法 JSON 对象，包含 3 个字符串字段：problem（题干）、hint（第一步破题提示，绝不剧透最终答案）、solution（清晰步骤化完整解析）。\n' +
+        '请严格输出合法 JSON 对象，包含 4 个字符串字段：problem（题干）、hint（第一步破题提示，绝不剧透最终答案）、solution（清晰步骤化完整解析）、svg（若本题属于函数图像/阴影区间/解析几何/平面或立体几何等适合配图的题型，请生成自包含精确矢量图 `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 260">...</svg>`，白底清晰无 `<script>`；若纯代数题无需配图则输出空字符串 `""`）。\n' +
         '所有数学公式使用标准 LaTeX（行内 $...$），JSON 字符串内反斜杠必须双写。\n\n' +
         `标题：${card.title}\n核心思路：${card.core_concept || ''}\n原题干：${card.problem || ''}`;
       const resp = await fetch(endpoint, {
@@ -551,7 +568,7 @@ async function generateVariant() {
       variant = await resp.json();
     }
 
-    renderMath(document.getElementById('variantProblem'), variant.problem || '（生成失败，请重试）');
+    renderMath(document.getElementById('variantProblem'), variant.problem || '（生成失败，请重试）', variant.svg || '');
     renderMath(document.getElementById('variantHint'), variant.hint || '（暂无提示）');
     renderMath(document.getElementById('variantSolution'), variant.solution || '（暂无解析）');
     document.getElementById('btnVarHint').classList.remove('hidden');
