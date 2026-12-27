@@ -189,7 +189,20 @@ function saveLocalCards() {
 }
 
 function loadPending() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_PENDING) || '[]'); } catch (_) { return []; }
+  try {
+    const arr = JSON.parse(localStorage.getItem(STORAGE_PENDING) || '[]');
+    if (!Array.isArray(arr)) return [];
+    let mutated = false;
+    const fixed = arr.map(item => {
+      if (!item || !item.uuid) {
+        mutated = true;
+        return { ...item, uuid: genUuid() };
+      }
+      return item;
+    });
+    if (mutated) savePending(fixed);
+    return fixed;
+  } catch (_) { return []; }
 }
 function savePending(arr) {
   try { localStorage.setItem(STORAGE_PENDING, JSON.stringify(arr)); } catch (_) {}
@@ -265,7 +278,7 @@ async function syncWithPc(silent = false) {
       const bData = await bResp.json();
       if (Array.isArray(bData.succeeded_uuids)) {
         const okSet = new Set(bData.succeeded_uuids);
-        remaining = pending.filter(p => p.uuid && !okSet.has(p.uuid));
+        remaining = pending.filter(p => !okSet.has(p.uuid));
       } else if (!bData.errors || bData.errors.length === 0) {
         remaining = [];
       }
