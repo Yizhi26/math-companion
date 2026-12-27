@@ -1,12 +1,27 @@
-/* 高中数学陪学 PWA v1.2.0 (iOS / iPad / 全平台通用，828 张全高中题库) */
+/* 高中数学陪学 PWA v1.3.0 (iOS / iPad / 全平台通用，827 张全高中题库 + SW离线 + 进度迁移) */
 const STORAGE_CARDS = 'mc_pwa_cards_v1';
 const STORAGE_PENDING = 'mc_pwa_pending_v1';
 const STORAGE_AI_CFG = 'mc_pwa_ai_cfg_v1';
 const STORAGE_DAILY = 'mc_pwa_daily_stats_v1';
 const STORAGE_BUILTIN_VER = 'mc_pwa_builtin_ver_v1';
-const CURRENT_BUILTIN_VERSION = 4;
+const CURRENT_BUILTIN_VERSION = 5;
+const REMOVED_CARD_IDS = new Set(['math-rja-b1-001']);
+const IS_PUBLIC_STATIC = /\.github\.io$/i.test(window.location.hostname);
 
 const BOOK_ORDER = ['全部课本', '必修第一册', '必修第二册', '选择性必修第一册', '选择性必修第二册', '选择性必修第三册'];
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+
+function genUuid() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'rev-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+}
 
 function loadAiCfg() {
   try {
@@ -14,30 +29,108 @@ function loadAiCfg() {
     return {
       key: (o.key || '').trim(),
       url: (o.url || 'https://api.deepseek.com').trim().replace(/\/+$/, ''),
-      model: (o.model || 'deepseek-chat').trim()
+      model: (o.model || 'deepseek-chat').trim(),
+      syncToken: (o.syncToken || '').trim()
     };
   } catch (_) {
-    return { key: '', url: 'https://api.deepseek.com', model: 'deepseek-chat' };
+    return { key: '', url: 'https://api.deepseek.com', model: 'deepseek-chat', syncToken: '' };
   }
 }
 
 function openSettings() {
   const cfg = loadAiCfg();
+  document.getElementById('setSyncToken').value = cfg.syncToken;
   document.getElementById('setAiKey').value = cfg.key;
   document.getElementById('setAiUrl').value = cfg.url;
   document.getElementById('setAiModel').value = cfg.model;
+  const badge = document.getElementById('modeBadgeInfo');
+  if (badge) {
+    badge.innerHTML = IS_PUBLIC_STATIC
+      ? '🌐 当前运行于 <strong>公网离线题库模式</strong>（GitHub Pages）：刷题进度保存在本机浏览器，可用下方「导出/导入进度」跨设备同步；填入 DeepSeek Key 即可直连 AI 导学与变式题。'
+      : '🏠 当前运行于 <strong>PC 局域网同步模式</strong>：填入 PC 控制台显示的 6 位配对码即可与 Obsidian 双向同步。';
+  }
   document.getElementById('settingsModal').classList.remove('hidden');
 }
 function closeSettings() { document.getElementById('settingsModal').classList.add('hidden'); }
 function saveSettings() {
   const cfg = {
+    syncToken: document.getElementById('setSyncToken').value.trim(),
     key: document.getElementById('setAiKey').value.trim(),
     url: (document.getElementById('setAiUrl').value.trim() || 'https://api.deepseek.com').replace(/\/+$/, ''),
     model: document.getElementById('setAiModel').value.trim() || 'deepseek-chat'
   };
   try { localStorage.setItem(STORAGE_AI_CFG, JSON.stringify(cfg)); } catch (_) {}
   closeSettings();
-  showBanner(cfg.key ? '已开启 AI 直连模式（免开电脑、外网随时可用导学与变式题）' : '已切换回 PC 局域网 AI 模式');
+  showBanner(cfg.key ? '设置已保存：已开启 AI 直连模式（免开电脑、外网随时可用）' : '设置已保存');
+}
+
+function exportProgressJson() {
+  const progress = {};
+  allCards.forEach(c => {
+    if ((c.mastery || 0) > 0 || (c.review_count || 0) > 0 || c.last_reviewed) {
+      progress[c.id] = {
+        mastery: c.mastery || 0,
+        next_review: c.next_review || '',
+        last_reviewed: c.last_reviewed || '',
+        review_count: c.review_count || 0,
+        ease_factor: c.ease_factor || 2.5
+      };
+    }
+  });
+  const payload = {
+    version: 1,
+    exported_at: new Date().toISOString(),
+    daily_stats: loadDailyStats(),
+    progress
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `math-companion-progress-${todayStr()}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showBanner(`已导出 ${Object.keys(progress).length} 张卡片的学习进度与打卡记录`);
+}
+
+function importProgressJson(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(String(reader.result || '{}'));
+      const prog = data.progress || {};
+      let mergedCount = 0;
+      allCards = allCards.map(c => {
+        const p = prog[c.id];
+        if (!p) return c;
+        mergedCount++;
+        return {
+          ...c,
+          mastery: Number(p.mastery ?? c.mastery ?? 0),
+          next_review: p.next_review || c.next_review,
+          last_reviewed: p.last_reviewed || c.last_reviewed || '',
+          review_count: Number(p.review_count ?? c.review_count ?? 0),
+          ease_factor: Number(p.ease_factor ?? c.ease_factor ?? 2.5)
+        };
+      });
+      saveLocalCards();
+      if (data.daily_stats && typeof data.daily_stats === 'object') {
+        const cur = loadDailyStats();
+        Object.entries(data.daily_stats).forEach(([k, v]) => {
+          cur[k] = Math.max(Number(cur[k] || 0), Number(v || 0));
+        });
+        try { localStorage.setItem(STORAGE_DAILY, JSON.stringify(cur)); } catch (_) {}
+      }
+      closeSettings();
+      renderHome();
+      if (currentTab === 'analytics') renderAnalytics();
+      showBanner(`导入成功：已恢复 ${mergedCount} 张卡片的复习进度与打卡热力图`);
+    } catch (err) {
+      alert('导入失败：JSON 文件格式无效 (' + err.message + ')');
+    }
+  };
+  reader.readAsText(file);
 }
 
 let allCards = [];
@@ -121,8 +214,18 @@ async function initCards() {
         const builtin = await r.json();
         const cachedById = new Map(cached.map(c => [c.id, c]));
         const builtinIds = new Set(builtin.map(c => c.id));
-        const merged = builtin.map(b => cachedById.get(b.id) || b);
-        cached.forEach(c => { if (!builtinIds.has(c.id)) merged.push(c); });
+        const merged = builtin.map(b => {
+          const old = cachedById.get(b.id);
+          return old ? {
+            ...b,
+            mastery: old.mastery,
+            next_review: old.next_review,
+            last_reviewed: old.last_reviewed || '',
+            review_count: old.review_count,
+            ease_factor: old.ease_factor
+          } : b;
+        });
+        cached.forEach(c => { if (!builtinIds.has(c.id) && !REMOVED_CARD_IDS.has(c.id)) merged.push(c); });
         allCards = merged;
         saveLocalCards();
         try { localStorage.setItem(STORAGE_BUILTIN_VER, String(CURRENT_BUILTIN_VERSION)); } catch (_) {}
@@ -132,29 +235,54 @@ async function initCards() {
     } catch (_) {}
   }
 
-  // 静默尝试连 PC 同步服务
-  await syncWithPc(true);
+  // 公网静态托管不主动打 /api/cards；仅在局域网同源服务下静默同步
+  if (!IS_PUBLIC_STATIC) {
+    await syncWithPc(true);
+  }
 }
 
 async function syncWithPc(silent = false) {
+  if (IS_PUBLIC_STATIC) {
+    if (!silent) showBanner('当前为公网离线模式（GitHub Pages），刷题进度自动存于本机；点右上角 ⚙️ 可导出/导入进度跨设备同步');
+    return false;
+  }
   const btn = document.getElementById('btnSync');
   btn.textContent = '同步中...';
   btn.disabled = true;
+  const cfg = loadAiCfg();
+  const headers = { 'Content-Type': 'application/json' };
+  if (cfg.syncToken) headers['X-Sync-Token'] = cfg.syncToken;
   try {
     const pending = loadPending();
+    let remaining = pending;
     if (pending.length > 0) {
-      await fetch('/api/reviews/batch', {
+      const bResp = await fetch('/api/reviews/batch', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ reviews: pending })
       });
-      savePending([]);
+      if (!bResp.ok) throw new Error(`HTTP ${bResp.status}`);
+      const bData = await bResp.json();
+      if (Array.isArray(bData.succeeded_uuids)) {
+        const okSet = new Set(bData.succeeded_uuids);
+        remaining = pending.filter(p => p.uuid && !okSet.has(p.uuid));
+      } else if (!bData.errors || bData.errors.length === 0) {
+        remaining = [];
+      }
+      savePending(remaining);
     }
-    const resp = await fetch('/api/cards');
+    const resp = await fetch('/api/cards', { headers });
+    if (resp.status === 401) throw new Error('配对码错误，请在 ⚙️ 设置中填写 PC 控制台显示的 6 位配对码');
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const data = await resp.json();
     if (Array.isArray(data.cards) && data.cards.length > 0) {
-      allCards = data.cards;
+      if (remaining.length > 0) {
+        const pendingIds = new Set(remaining.map(p => p.card_id));
+        const localById = new Map(allCards.map(c => [c.id, c]));
+        allCards = data.cards.map(r => pendingIds.has(r.id) ? (localById.get(r.id) || r) : r);
+      } else {
+        allCards = data.cards;
+      }
       saveLocalCards();
       renderHome();
       if (currentTab === 'analytics') renderAnalytics();
@@ -162,7 +290,7 @@ async function syncWithPc(silent = false) {
     if (!silent) showBanner(`同步成功：已从 Obsidian 获取 ${allCards.length} 张最新卡片`);
     return true;
   } catch (err) {
-    if (!silent) showBanner('未连接到 PC 同步服务，当前使用本地离线题库（照常可刷题）');
+    if (!silent) showBanner(`同步提示：${err.message || '未连接到 PC 同步服务，当前照常使用本地离线题库'}`);
     return false;
   } finally {
     btn.textContent = '同步PC';
@@ -170,12 +298,19 @@ async function syncWithPc(silent = false) {
   }
 }
 
+function getTodayPlanCards() {
+  const today = todayStr();
+  const reviewDue = allCards.filter(c => (c.review_count || 0) > 0 && (!c.next_review || c.next_review <= today));
+  const unseen = allCards.filter(c => (c.mastery || 0) === 0);
+  return [...reviewDue, ...unseen].slice(0, 10);
+}
+
 function getFilteredCards() {
   const today = todayStr();
-  const due = allCards.filter(c => !c.next_review || c.next_review <= today);
+  const plan = getTodayPlanCards();
   const studied = allCards.filter(c => c.last_reviewed === today);
-  const weak = allCards.filter(c => (c.mastery || 0) <= 1);
-  const base = filterMode === 0 ? due : (filterMode === 1 ? studied : (filterMode === 2 ? weak : allCards));
+  const weak = allCards.filter(c => (c.mastery || 0) === 1);
+  const base = filterMode === 0 ? plan : (filterMode === 1 ? studied : (filterMode === 2 ? weak : allCards));
   const q = searchQuery.trim().toLowerCase();
   return base.filter(c => {
     const okBook = selectedBook === '全部课本' || c.book === selectedBook;
@@ -196,17 +331,17 @@ function shortChapter(ch) {
 
 function renderHome() {
   const today = todayStr();
-  const dueCount = allCards.filter(c => !c.next_review || c.next_review <= today).length;
+  const planCount = getTodayPlanCards().length;
   const studiedCount = allCards.filter(c => c.last_reviewed === today).length;
-  const weakCount = allCards.filter(c => (c.mastery || 0) <= 1).length;
-  document.getElementById('statDue').textContent = dueCount;
+  const weakCount = allCards.filter(c => (c.mastery || 0) === 1).length;
+  document.getElementById('statDue').textContent = planCount;
   document.getElementById('statStudied').textContent = studiedCount;
   document.getElementById('statWeak').textContent = weakCount;
   document.getElementById('statTotal').textContent = allCards.length;
 
   const modeEl = document.getElementById('modeChips');
   modeEl.innerHTML = [
-    [`今日到期 (${dueCount})`, 0],
+    [`今日计划 (${planCount})`, 0],
     [`今日已学 (${studiedCount})`, 1],
     [`薄弱专攻 (${weakCount})`, 2],
     [`全部 (${allCards.length})`, 3]
@@ -392,9 +527,11 @@ async function generateVariant() {
       const content = data?.choices?.[0]?.message?.content || '{}';
       variant = safeParseLlmJson(content);
     } else {
+      const headers = { 'Content-Type': 'application/json' };
+      if (cfg.syncToken) headers['X-Sync-Token'] = cfg.syncToken;
       const resp = await fetch('/api/ai/variant', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ card_id: card.id })
       });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
@@ -429,22 +566,24 @@ function showVariantSolution() {
   document.getElementById('variantSolution').classList.remove('hidden');
 }
 
+function round2(v) { return Math.round(v * 100) / 100; }
+
 function applyLocalSm2(card, rating) {
-  let ef = Math.max(1.3, Math.min(3.0, Number(card.ease_factor || 2.5)));
+  let ef = Math.max(1.3, Math.min(3.0, round2(Number(card.ease_factor || 2.5))));
   let count = Number(card.review_count || 0);
   let mastery = card.mastery || 0;
   let days = 1;
   if (rating === 'forgot') {
-    mastery = 1; count = 0; ef = Math.max(1.3, ef - 0.2); days = 1;
+    mastery = 1; count = 0; ef = Math.max(1.3, round2(ef - 0.2)); days = 1;
   } else if (rating === 'hard') {
-    mastery = 2; count += 1; ef = Math.max(1.3, ef - 0.1);
+    mastery = 2; count += 1; ef = Math.max(1.3, round2(ef - 0.1));
     days = count <= 1 ? 2 : Math.max(2, Math.round(count * 1.5));
   } else {
-    mastery = 3; count += 1; ef = Math.min(3.0, ef + 0.1);
+    mastery = 3; count += 1; ef = Math.min(3.0, round2(ef + 0.1));
     days = count === 1 ? 3 : (count === 2 ? 7 : Math.min(60, Math.round(7 * Math.pow(ef, count - 2))));
   }
   const next = todayStr(days);
-  return { ...card, mastery, review_count: count, ease_factor: Number(ef.toFixed(2)), next_review: next, last_reviewed: todayStr() };
+  return { ...card, mastery, review_count: count, ease_factor: ef, next_review: next, last_reviewed: todayStr() };
 }
 
 async function submitRating(rating) {
@@ -458,15 +597,22 @@ async function submitRating(rating) {
   else if (rating === 'hard') session.hard++;
   else session.forgot++;
 
-  fetch('/api/review', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ card_id: card.id, rating })
-  }).catch(() => {
-    const p = loadPending();
-    p.push({ card_id: card.id, rating });
-    savePending(p);
-  });
+  if (!IS_PUBLIC_STATIC) {
+    const revUuid = genUuid();
+    const reviewedAt = todayStr();
+    const cfg = loadAiCfg();
+    const headers = { 'Content-Type': 'application/json' };
+    if (cfg.syncToken) headers['X-Sync-Token'] = cfg.syncToken;
+    fetch('/api/review', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ card_id: card.id, rating, uuid: revUuid, reviewed_at: reviewedAt })
+    }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); }).catch(() => {
+      const p = loadPending();
+      p.push({ card_id: card.id, rating, uuid: revUuid, reviewed_at: reviewedAt });
+      savePending(p);
+    });
+  }
 
   if (session.index + 1 < session.queue.length) {
     session.index += 1;
@@ -681,9 +827,14 @@ function switchTab(tab, graphModeIndex = null) {
 
 // ==================== AI 苏格拉底导学 ====================
 async function openTutor() {
-  tutorHistory = [];
+  tutorHistory = [{ role: 'user', content: '老师，这道题我有点卡壳，能一步步带我想到第一步该怎么下手吗？' }];
   document.getElementById('tutorModal').classList.remove('hidden');
-  document.getElementById('tutorList').innerHTML = '<div class="tutor-msg ai">导学老师正在审题并准备第一步提问...</div>';
+  renderTutorMessages();
+  const el = document.getElementById('tutorList');
+  const tip = document.createElement('div');
+  tip.className = 'tutor-msg ai';
+  tip.textContent = '导学老师正在审题并准备第一步提问...';
+  el.appendChild(tip);
   await callTutorApi();
 }
 function closeTutor() { document.getElementById('tutorModal').classList.add('hidden'); }
@@ -730,9 +881,11 @@ async function callTutorApi() {
       const reply = data?.choices?.[0]?.message?.content || '';
       tutorHistory.push({ role: 'assistant', content: reply || '（AI 暂时走神了，再试一次吧）' });
     } else {
+      const headers = { 'Content-Type': 'application/json' };
+      if (cfg.syncToken) headers['X-Sync-Token'] = cfg.syncToken;
       const resp = await fetch('/api/ai/tutor', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ card_id: card.id, messages: tutorHistory })
       });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);

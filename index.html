@@ -191,7 +191,7 @@
     <div class="main" id="viewHome">
       <div class="banner hidden" id="banner"><span id="bannerText"></span><button class="btn" style="padding:2px 6px;background:transparent;" onclick="hideBanner()">✕</button></div>
       <div class="stats">
-        <div class="stat-box"><div class="stat-label">今日待刷</div><div class="stat-val" id="statDue" style="color:var(--blue)">0</div></div>
+        <div class="stat-box"><div class="stat-label">今日计划</div><div class="stat-val" id="statDue" style="color:var(--blue)">0</div></div>
         <div class="stat-box"><div class="stat-label">今日已学</div><div class="stat-val" id="statStudied" style="color:var(--green)">0</div></div>
         <div class="stat-box"><div class="stat-label">薄弱项</div><div class="stat-val" id="statWeak" style="color:var(--orange)">0</div></div>
         <div class="stat-box"><div class="stat-label">题库总数</div><div class="stat-val" id="statTotal" style="color:var(--purple)">0</div></div>
@@ -330,7 +330,11 @@
         <div style="flex:1"></div>
         <button class="btn btn-outline" onclick="closeSettings()">关闭</button>
       </div>
-      <div style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+      <div style="padding:14px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;">
+        <div id="modeBadgeInfo" style="font-size:12px;background:#EFF6FF;color:#1D4ED8;padding:8px 10px;border-radius:8px;line-height:1.5;"></div>
+        <label style="font-size:12px;font-weight:600;">6 位局域网配对码（连 PC 同步服务时必填）</label>
+        <input class="search-input" id="setSyncToken" type="text" placeholder="查看 PC 控制台显示的 6 位配对码" />
+        <hr style="border:none;border-top:1px solid #E2E8F0;margin:2px 0;" />
         <div style="font-size:12px;color:#64748B;line-height:1.5;">
           填入 DeepSeek API Key 后，iPhone / iPad 即使<strong>不连你的电脑、在纯静态网页下</strong>也能随时直连使用 AI 苏格拉底导学与一键同款变式题（Key 仅保存在当前设备本地）。留空则默认走 PC 局域网同步服务。
         </div>
@@ -341,6 +345,13 @@
         <label style="font-size:12px;font-weight:600;">模型名称</label>
         <input class="search-input" id="setAiModel" type="text" placeholder="deepseek-chat" />
         <button class="btn btn-primary" style="padding:11px;margin-top:4px;" onclick="saveSettings()">保存设置</button>
+        <hr style="border:none;border-top:1px solid #E2E8F0;margin:2px 0;" />
+        <label style="font-size:12px;font-weight:600;">📦 跨设备刷题进度备份与迁移</label>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-tonal" style="flex:1;padding:10px;" onclick="exportProgressJson()">📤 导出进度</button>
+          <button class="btn btn-outline" style="flex:1;padding:10px;" onclick="document.getElementById('importFileInput').click()">📥 导入进度</button>
+          <input id="importFileInput" type="file" accept=".json,application/json" class="hidden" onchange="importProgressJson(this.files[0]); this.value='';" />
+        </div>
       </div>
     </div>
   </div>
